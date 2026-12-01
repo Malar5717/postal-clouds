@@ -92,6 +92,7 @@ export default function useDraftSaver({
         setSignatureUrl,
         setSignatureDirty,
         explicit: options?.explicit === true,
+        navigateOnInsert: options?.navigateOnInsert !== false,
       }),
     [
       userId,

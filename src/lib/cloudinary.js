@@ -1,9 +1,11 @@
 /* Browser-side Cloudinary uploads. The app has no backend, so uploads use an
    unsigned preset scoped to signature images. The returned secure URL is the
    durable copy; the compose editor still keeps the local PNG for recovery. */
-const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim() ?? "";
-const UPLOAD_PRESET =
-  import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim() ?? "";
+/* `import.meta.env` is injected by Vite. Falling back to an empty object keeps
+   this module importable in the dependency-free node:test runner too. */
+const ENV = import.meta.env ?? {};
+const CLOUD_NAME = ENV.VITE_CLOUDINARY_CLOUD_NAME?.trim() ?? "";
+const UPLOAD_PRESET = ENV.VITE_CLOUDINARY_UPLOAD_PRESET?.trim() ?? "";
 
 export function isCloudinaryConfigured() {
   return Boolean(CLOUD_NAME && UPLOAD_PRESET);

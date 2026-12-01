@@ -552,6 +552,61 @@ function ComposeLetter() {
     clearComposeBuffer(userId, draftId);
   }
 
+  /* `[>]` saves the letter and opens post preparation for that same row.
+     A brand-new letter may not have an id until this save resolves, so the
+     insert redirect is suppressed and the post route is built from the row
+     the save returns. A saved draft being edited goes through the normal
+     leave confirmation first. */
+  async function requestPost() {
+    if (isSavedDraft && isEditing) {
+      setLeaveRequest({
+        kind: "route",
+        to: `/post-office/post/${draftId}`,
+        explicit: true,
+      });
+      return;
+    }
+
+    if (isSavedDraft) {
+      if (draftId) navigate(`/post-office/post/${draftId}`);
+      return;
+    }
+
+    if (savingDraft) return;
+
+    setSavingDraft(true);
+
+    try {
+      const result = await enqueueSave({
+        explicit: true,
+        navigateOnInsert: false,
+      });
+
+      if (result?.error) {
+        flashToast(result.error?.message || "could not save draft");
+        return;
+      }
+
+      if (result?.skipped) {
+        flashToast("nothing to save");
+        return;
+      }
+
+      const id = result?.data?.id ?? latestValuesRef.current.draftId;
+
+      if (!id) {
+        flashToast("could not save draft");
+        return;
+      }
+
+      navigate(`/post-office/post/${id}`);
+    } catch {
+      flashToast("could not save draft");
+    } finally {
+      setSavingDraft(false);
+    }
+  }
+
   /* `[>]` is also a save button, so an explicit leave saves before navigating.
      Other exits stay background saves: only a deliberate [draft] or [>] click
      may set is_explicitly_saved. */
@@ -669,7 +724,7 @@ function ComposeLetter() {
           <button
             type="button"
             className="compose__next"
-            onClick={() => requestLeave("/post-office/post", true)}
+            onClick={requestPost}
             aria-label="Next"
           >
             &gt;

@@ -5,18 +5,18 @@
 import {
   isCloudinaryConfigured,
   uploadSignature,
-} from "../../lib/cloudinary";
+} from "../../lib/cloudinary.js";
 import {
   clearComposeBuffer,
   composeBufferPayload,
   writeComposeBuffer,
-} from "./composeSession";
+} from "./composeSession.js";
 import {
   DEFAULT_TITLE,
   MAX_TITLE_LENGTH,
   hasDraftContent,
   writeDraft,
-} from "./draftApi";
+} from "./draftApi.js";
 
 function patchLatest(ref, patch) {
   ref.current = { ...ref.current, ...patch };
@@ -74,6 +74,7 @@ export default async function saveDraftOnce({
   setSignatureUrl,
   setSignatureDirty,
   explicit = false,
+  navigateOnInsert = true,
 }) {
   try {
     if (!userId || !supabase) {
@@ -128,7 +129,17 @@ export default async function saveDraftOnce({
       values,
     );
 
-    if (error) return { error };
+    if (error) {
+      /* PostgREST answers PGRST116 when an UPDATE matches no row (the draft
+         was removed, or the id is stale). Its own message is unreadable, so
+         surface something actionable instead. */
+      return {
+        error:
+          error.code === "PGRST116"
+            ? new Error("this draft no longer exists — start a new letter")
+            : error,
+      };
+    }
 
     /* The row is saved, but the pad may have changed while the request was in
        flight. Only mark the signature clean if it is still the same one. */
@@ -168,7 +179,12 @@ export default async function saveDraftOnce({
       clearComposeBuffer(userId, null);
 
       setDraftId(data.id);
-      navigate(`/post-office/compose/${data.id}`, { replace: true });
+
+      /* A caller that is about to navigate somewhere else (for example [>])
+         passes false so the composer URL never flashes in between. */
+      if (navigateOnInsert) {
+        navigate(`/post-office/compose/${data.id}`, { replace: true });
+      }
     }
 
     return { data, signatureError: signature.error ?? null };
