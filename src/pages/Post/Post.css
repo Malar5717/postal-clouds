@@ -1,0 +1,659 @@
+/* Post preparation. The envelope keeps its own 587:398 ratio: width is capped
+   by the page and height follows, so it never stretches. The option rows sit
+   at the bottom, with the post button aligned to the last row's baseline. */
+.post {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100dvh;
+  padding: clamp(12px, 2.5vh, 24px) clamp(20px, 5vw, 64px)
+    clamp(20px, 4vh, 36px);
+  background: #fff;
+}
+
+/* Recipient search floats in the page's top-left corner so it does not break
+   the envelope's centring between the top edge and the option rows. */
+.post__recipient-search {
+  position: absolute;
+  top: clamp(12px, 2.5vh, 24px);
+  left: clamp(20px, 5vw, 64px);
+  z-index: 4;
+  width: min(300px, calc(100vw - 40px));
+}
+
+.post__recipient-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #000;
+  border-radius: 10px;
+  background: #fff;
+  color: #000;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.post__recipient-input:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 2px;
+}
+
+.post__recipient-dropdown {
+  box-sizing: border-box;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: min(520px, calc(100vw - 40px));
+  max-height: min(46vh, 320px);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid #000;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+
+.post__recipient-dropdown > li {
+  min-width: 0;
+}
+
+.post__recipient-option {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #000;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.post__recipient-option:hover,
+.post__recipient-option--selected {
+  background: #f3f3f3;
+}
+
+.post__recipient-option:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.post__recipient-option:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: -2px;
+}
+
+/* The sender's own profile is pinned first and marked so it reads as a
+   deliberate "send to myself" choice, not another directory entry. */
+.post__recipient-option--you .post__recipient-username {
+  color: #6b2f4f;
+  font-style: italic;
+}
+
+.post__recipient-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.post__recipient-you {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: #6b2f4f;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+}
+
+.post__recipient-username {
+  font-size: 15px;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.post__recipient-display {
+  color: #6b6255;
+  font-size: 12px;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.post__recipient-empty {
+  grid-column: 1 / -1;
+  padding: 8px 10px;
+  color: #6b6255;
+  font-size: 13px;
+}
+
+.post__recipient-error {
+  color: #b3261e;
+}
+
+.post__draft-missing {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border: 1px solid #b3261e;
+  border-radius: 8px;
+  background: #fff;
+  color: #b3261e;
+  font-size: 12px;
+}
+
+.post__shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: min(100%, 880px);
+}
+
+/* Smaller than the page shell, centred in the space above the option rows.
+   The address line is positioned against this box, so it tracks the envelope
+   at every width. */
+.post__envelope-block {
+  position: relative;
+  width: min(100%, 500px);
+  margin: auto;
+}
+
+/* Sits over the envelope's lower-left face. Percentages keep the generous
+   margin in proportion when the envelope scales. */
+.post__to {
+  position: absolute;
+  left: 14%;
+  bottom: 6%;
+  max-width: 70%;
+  margin: 0;
+  padding-right: 4%;
+  color: #000;
+  font-size: clamp(16px, 1.8vw, 20px);
+  line-height: 1.3;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.post__envelope {
+  width: 100%;
+  margin: 0;
+}
+
+.post__envelope-image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Wax seal stamped over the middle of the envelope after SET. The PNG is the
+   seal; the date is overlaid on it. */
+.post__seal {
+  position: absolute;
+  top: 62%;
+  left: 50%;
+  width: clamp(74px, 18%, 106px);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.post__seal-image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.post__seal-text {
+  position: absolute;
+  inset: 19%;
+  display: grid;
+  place-items: center;
+  color: #f7e8cf;
+  font-size: clamp(7px, 0.72vw, 9px);
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.post__deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: clamp(12px, 2vw, 20px);
+  padding-top: clamp(24px, 5vh, 48px);
+}
+
+.post__rows {
+  display: grid;
+  gap: clamp(10px, 1.6vh, 14px);
+  min-width: 0;
+}
+
+.post__row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.4vw, 14px);
+  min-height: clamp(52px, 8vh, 66px);
+  padding: 0 clamp(12px, 2vw, 20px);
+  border: 1px solid #000;
+  border-radius: 14px;
+  background: #fffdf7;
+}
+
+/* The stamp row is a little taller and narrower than the delivery row. */
+.post__row--stamps {
+  justify-self: start;
+  width: min(100%, 620px);
+  min-height: clamp(66px, 10vh, 82px);
+}
+
+/* Decorative square slots until stamps are selectable. */
+.post__slot {
+  flex: none;
+  width: clamp(20px, 2.4vw, 26px);
+  aspect-ratio: 1;
+  border: 1px dashed #b9ad99;
+  border-radius: 3px;
+  background: #fff;
+}
+
+/* Delivery choices fill the row in equal thirds until posting is wired. */
+.post__delivery-option {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #a89a85;
+  border-radius: 10px;
+  background: transparent;
+  color: #000;
+  font-family: inherit;
+  font-size: clamp(11px, 0.95vw, 13px);
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.post__delivery-option:hover {
+  border-color: #6b6255;
+  background: #faf8f3;
+}
+
+.post__delivery-option--selected,
+.post__delivery-option--selected:hover {
+  border-color: #000;
+  background: #f3f3f3;
+  color: #000;
+}
+
+.post__delivery-option:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 2px;
+}
+
+.post__delivery-option:disabled {
+  opacity: 0.4;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+/* Each choice is a slot so TIME CAPSULED can carry its calendar shortcut on
+   the button's edge without nesting buttons. */
+.post__delivery-slot {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.post__delivery-slot .post__delivery-option {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+/* Leave room for the calendar shortcut. */
+.post__delivery-option--capsule {
+  padding-right: 30px;
+}
+
+.post__delivery-calendar {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.post__delivery-calendar:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.post__delivery-calendar:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 1px;
+}
+
+/* The delivery row is the anchor for the floating date picker, so the picker
+   can overlap the TIME CAPSULED button's top-right corner. */
+.post__row--delivery {
+  position: relative;
+}
+
+/* Scroll-wheel date picker shown only for TIME CAPSULED delivery. Each column
+   snaps a single row into the centre band. It is sized to the TIME CAPSULED
+   button (one third of the delivery row minus that row's padding and gaps) and
+   floats above the row, right-aligned with that button. */
+.time-capsule {
+  box-sizing: border-box;
+  position: absolute;
+  right: clamp(12px, 2vw, 20px);
+  bottom: calc(100% - 16px);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: calc(
+    (100% - 2 * clamp(12px, 2vw, 20px) - 2 * clamp(8px, 1.4vw, 14px)) / 3
+  );
+  padding: clamp(8px, 1.4vh, 14px) clamp(10px, 2vw, 18px);
+  border: 1px solid #a89a85;
+  border-radius: 14px;
+  background: #fffdf7;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+
+.time-capsule__wheels {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 1.5vw, 18px);
+}
+
+.time-capsule__set {
+  box-sizing: border-box;
+  align-self: flex-end;
+  padding: 5px 14px;
+  border: 1px solid #000;
+  border-radius: 7px;
+  background: #000;
+  color: #fff;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.time-capsule__set:hover {
+  background: #222;
+}
+
+.time-capsule__set:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 2px;
+}
+
+.time-capsule__wheel {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  width: clamp(58px, 7vw, 74px);
+  height: 108px;
+}
+
+.time-capsule__wheel:nth-child(2) {
+  width: clamp(96px, 11vw, 124px);
+}
+
+.time-capsule__wheel:nth-child(3) {
+  width: clamp(64px, 7.5vw, 84px);
+}
+
+.time-capsule__track {
+  box-sizing: border-box;
+  height: 108px;
+  padding: 36px 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 26%,
+    #000 74%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 26%,
+    #000 74%,
+    transparent 100%
+  );
+}
+
+.time-capsule__track::-webkit-scrollbar {
+  display: none;
+}
+
+.time-capsule__track:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.time-capsule__item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  color: #9a917f;
+  font-size: 14px;
+  line-height: 1;
+  user-select: none;
+  scroll-snap-align: center;
+}
+
+.time-capsule__item--active {
+  color: #000;
+}
+
+/* Fixed centre band that marks the selected row. */
+.time-capsule__band {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  right: 0;
+  height: 36px;
+  border-top: 1px solid #a89a85;
+  border-bottom: 1px solid #a89a85;
+  pointer-events: none;
+}
+
+.post__submit {
+  justify-self: end;
+  padding: 11px 22px;
+  border: 1px solid #000;
+  border-radius: 10px;
+  background: #000;
+  color: #fff;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.post__submit:hover {
+  background: #222;
+}
+
+.post__submit:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 3px;
+}
+
+/* Same confirmation shape as the composer's leave dialog. */
+.post__dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.post__dialog {
+  box-sizing: border-box;
+  width: min(86vw, 320px);
+  padding: 20px 22px;
+  border: 1px solid #000;
+  border-radius: 3px;
+  background: #fff;
+  text-align: center;
+}
+
+.post__dialog-text {
+  margin: 0 0 16px;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.post__dialog-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.post__dialog-button {
+  min-width: 64px;
+  padding: 5px 12px;
+  border: 1px solid #000;
+  border-radius: 2px;
+  background: #fff;
+  color: #000;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.post__dialog-button:hover {
+  background: #f3f3f3;
+}
+
+.post__dialog-button:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 2px;
+}
+
+@media (max-width: 540px) {
+  .post__deck {
+    grid-template-columns: 1fr;
+  }
+
+  .post__submit {
+    justify-self: end;
+  }
+}
+
+
+/* --- Post page proportion adjustments --- */
+
+/* Let the layout use the available page width */
+.post__shell {
+  width: 100%;
+}
+
+/* Scale envelope relative to the page */
+.post__envelope-block {
+  width: min(36.5%, 587px);
+}
+
+/* Give the bottom section more horizontal room */
+.post__deck {
+  grid-template-columns: minmax(0, 70%) minmax(0, 1fr);
+  width: 100%;
+}
+
+/* Stamp row is narrower than delivery row */
+.post__row--stamps {
+  width: 58.3%;
+}
+
+/* Delivery row fills its available column */
+.post__rows > .post__row:not(.post__row--stamps) {
+  width: 100%;
+}
+
+/* Keep POST at the far right, bottom-aligned */
+.post__submit {
+  justify-self: end;
+  align-self: end;
+}
+
+
+/* Desktop vertical spacing refinement */
+@media (min-width: 768px) {
+  .post {
+    min-height: 100dvh;
+    padding-top: 24px;
+    padding-bottom: 40px;
+  }
+
+  .post__shell {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .post__envelope-block {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+
+  .post__deck {
+    padding-top: 32px;
+    gap: 24px;
+  }
+
+  .post__rows {
+    gap: 12px;
+  }
+}
+

@@ -14,11 +14,15 @@ import PostOfficeDesk from "./pages/PostOfficeDesk/PostOfficeDesk";
 import ComposeLetter from "./pages/ComposeLetter/ComposeLetter";
 import Drafts from "./pages/Drafts/Drafts";
 import Post from "./pages/Post/Post";
+import useEnsureProfile from "./lib/useEnsureProfile";
 // import TestSupabase from "./lib/TestSupabase.jsx";
 
 import "./App.css";
 
 function App() {
+  /* Gives signed-in users the public.users row their letters reference. */
+  useEnsureProfile();
+
   return (
     <>
       {/* <TestSupabase /> */}
@@ -47,6 +51,7 @@ function App() {
               element={<ComposeLetter />}
             />
             <Route path="/post-office/post" element={<Post />} />
+            <Route path="/post-office/post/:draftId" element={<Post />} />
           </Route>
         </Route>
       </Routes>

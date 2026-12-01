@@ -49,7 +49,8 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
 | `/post-office/drafts` | Drafts list for the signed-in user; inside `RequireAuth` |
 | `/post-office/compose` | ComposeLetter (new draft); inside `RequireAuth` |
 | `/post-office/compose/:draftId` | ComposeLetter (opens an existing draft); inside `RequireAuth` |
-| `/post-office/post` | Post placeholder; inside `RequireAuth` |
+| `/post-office/post` | Post preparation (envelope); inside `RequireAuth` |
+| `/post-office/post/:draftId` | Post preparation for a saved draft; inside `RequireAuth` |
 
 - **Clerk auth is live.** `SignIn`/`SignUp` use `routing="path"` with `path` props matching the
   wildcard routes; change both together. `RequireAuth` renders `AuthPrompt` instead of redirecting;
@@ -58,6 +59,12 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
   `createSupabaseClient(getToken)` uses the `accessToken` callback, so each request gets Clerk’s
   Bearer token. In this mode `supabase.auth.*` throws — use Clerk for auth. `useSupabase()` returns
   `null` outside the provider.
+- **Profiles are created automatically.** `src/lib/useEnsureProfile.js` runs in `App` and inserts the
+  signed-in user’s `public.users` row when it is missing (id = Clerk `sub`, username = Clerk
+  username, display name = Clerk full name). This is required because `letters.sender_id` references
+  `users(id)` and the recipient picker pins that row as “YOU”. Accounts with no Clerk username are
+  skipped and still need `/profile-setup`. It dispatches `postal-clouds:profile-ready`, which the
+  post page listens for to reload the directory.
 - `src/lib/TestSupabase.jsx` is a debug component currently commented out in `App.jsx`; enabling it
   runs a one-row `users` query and logs the result.
 - **Env:** `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
@@ -101,7 +108,21 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
 
 ## Current state / traps
 
-- `ReadLetter` ignores `:letterId`; `Post` is only two links. Both are placeholders.
+- `ReadLetter` ignores `:letterId` and is still a placeholder. `Post` is now a static
+  preparation page (envelope only), but its `:draftId` route is real: Browser Back there uses the
+  shared `useLeaveGuard` sentinel and offers “Move this letter to drafts?”. Its recipient picker
+  reads `public.users` (`id, username, display_name`), so the live database needs the permissive
+  “Authenticated users can view profiles” select policy in `supabase/reset.sql`. Selecting a user
+  writes only `recipient_id` to that DRAFT row; the delivery row offers REGULAR / EXPRESS /
+  TIME CAPSULED as local-only choices (the enum only has `EXPRESS` / `SNAIL_MAIL`), and POST is
+  still inert. The picker pins the sender's own profile first with a “YOU” badge; choosing
+  yourself selects TIME CAPSULED and disables the other two. TIME CAPSULED (or the calendar shortcut
+  on its edge) opens a floating day/month/year scroll wheel (`TimeCapsuleDate.jsx`) sized to the
+  TIME CAPSULED button and overlapping its top-right corner; choosing another delivery or pressing
+  SET closes it. Nothing is stamped until SET is pressed; then
+  `public/assets/post_prep/wax.png` is drawn over the envelope centre with “sealed until
+  dd/mm/yyyy” overlaid. Turning the wheels afterwards does not move the seal until SET is pressed
+  again. The date is UI state only — no scheduling and no `delivery_type` write.
 - **Draft flow:** Compose autosaves title/content/font size/signature to `public.letters`
   (`status = 'DRAFT'`) after 1.5 s, keeps a per-tab `sessionStorage` recovery buffer, and updates
   the same row through `/post-office/compose/:draftId`. `font_size` is nullable
@@ -112,7 +133,11 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
   only) until `[save]` writes the row. Leaving mid-edit asks Yes/No, and reopening always ignores
   the leftover buffer in favour of the saved row. `is_explicitly_saved` is true only after a
   deliberate `[draft]`, `[save]`, or `[>]` click; autosave omits the column so it neither sets
-  nor clears the flag, and `Drafts` tags rows where it is false as `auto-saved`.
+  nor clears the flag, and `Drafts` tags rows where it is false as `auto-saved`. `[>]` saves
+  (never creates a second row, never sets `SENT`) and opens `/post-office/post/:draftId`; for a
+  brand-new letter the insert redirect is suppressed so the post route can use the returned id.
+  Post's Back sentinel reuses `useLeaveGuard({ exitTarget })`; Yes replaces the post entry with
+  `/post-office/drafts`.
 - `RECEIVED_LETTERS` (HouseDesk) and `SENT_LETTERS` (PostOfficeDesk) are duplicated 8-item arrays
   with the same ids/titles and no shared source of truth.
 - **Signature storage:** Cloudinary receives the PNG through an unsigned upload preset; the
@@ -129,7 +154,8 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
 ## Open work
 
 1. Wire real received/sent letter data through `useSupabase()`; de-duplicate the two letter arrays
-   and replace the two placeholder pages. Draft persistence is already implemented.
+   and replace `ReadLetter` plus the remaining Post preparation placeholder. Draft persistence and
+   the compose → post hand-off are already implemented.
 2. Browser-verify compose (type and paste past capacity: no text lost, font shrinks to 12px, further
    input is dropped with the warning, and the paper never scrolls), the signature pad (draw, clear,
    resize, reload recovery), and the Cloudinary upload/reopen/clear path with a configured unsigned
