@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/clerk-react";
 
 import { useSupabase } from "../../lib/SupabaseProvider";
 import { PROFILE_READY_EVENT } from "../../lib/useEnsureProfile";
+import LeaveChoice from "../ComposeLetter/LeaveChoice";
 import useLeaveGuard from "../ComposeLetter/useLeaveGuard";
 import TimeCapsuleDate from "./TimeCapsuleDate";
 import "./Post.css";
@@ -562,44 +563,14 @@ function Post() {
       </div>
 
       {leaveRequest && (
-        <div
-          className="post__dialog-backdrop"
-          onClick={cancelLeave}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") cancelLeave();
-          }}
-        >
-          <div
-            className="post__dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="post-leave-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <p className="post__dialog-text" id="post-leave-title">
-              Move this letter to drafts?
-            </p>
-
-            <div className="post__dialog-actions">
-              <button
-                type="button"
-                className="post__dialog-button"
-                onClick={() => finishLeave(leaveRequest)}
-                autoFocus
-              >
-                Yes
-              </button>
-
-              <button
-                type="button"
-                className="post__dialog-button"
-                onClick={cancelLeave}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
+        <LeaveChoice
+          message="Don't send?"
+          discardLabel="Leave without sending?"
+          saveLabel="Draft it!!"
+          onDiscard={() => finishLeave(leaveRequest, "/home")}
+          onSave={() => finishLeave(leaveRequest)}
+          onCancel={cancelLeave}
+        />
       )}
     </main>
   );
