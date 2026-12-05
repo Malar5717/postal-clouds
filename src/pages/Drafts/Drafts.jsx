@@ -30,6 +30,7 @@ function Drafts() {
         .select("id, title, is_explicitly_saved")
         .eq("sender_id", userId)
         .eq("status", "DRAFT")
+        .order("updated_at", { ascending: false })
         .order("created_at", { ascending: false });
 
       if (cancelled) return;

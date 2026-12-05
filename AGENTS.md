@@ -65,6 +65,11 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
   `users(id)` and the recipient picker pins that row as “YOU”. Accounts with no Clerk username are
   skipped and still need `/profile-setup`. It dispatches `postal-clouds:profile-ready`, which the
   post page listens for to reload the directory.
+- **Profile edits autosave.** `ProfileSetup` debounces display name/bio for 0.5 s, serializes writes
+  (an insert for the first row, then updates), flushes on hide/unmount, and shows
+  `saving…`/`auto-saved`. The save button still writes immediately and navigates; closing the page
+  flushes the pending write first. There is no leave prompt here. A completed autosave dispatches
+  `postal-clouds:profile-ready` too, since a new row becomes visible to others.
 - `src/lib/TestSupabase.jsx` is a debug component currently commented out in `App.jsx`; enabling it
   runs a one-row `users` query and logs the result.
 - **Env:** `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
@@ -89,9 +94,15 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
   the logout icon.
 - **`react-signature-canvas` interop:** its UMD build exports `{ default: Component }`, so a bare
   default import is an object at runtime. `SignaturePad` normalizes it; keep that fallback.
-- **SignaturePad load timing:** it restores `initialData` at mount. Compose keys it with
-  `signatureLoadVersion` so the saved Cloudinary image can arrive after the first render and still
-  be loaded into a fresh canvas.
+- **SignaturePad load timing:** it restores at mount, preferring an already-loaded CORS image
+  (`initialImage`) over `initialData`. Compose keys it with `signatureLoadVersion` so the saved
+  Cloudinary image can arrive after the first render and still be loaded into a fresh canvas.
+- **Cloudinary CORS:** Cloudinary’s image delivery host (`res.cloudinary.com`) sends
+  `Access-Control-Allow-Origin` for browser requests. Dev (`http://localhost:5173`) and the deployed
+  origin therefore need no per-origin allowlist for the direct `crossOrigin="anonymous"` load. If the
+  account ever front-ends delivery with a custom domain/CDN, that host must return the same header;
+  otherwise `imageUrlToDataUrl()` remains the fallback. Do not delete the fallback until the direct
+  path has been browser-verified in the configured account.
 - **Compose capacity:** an off-screen `.compose__ruler` mirror plus binary search. No `maxLength`,
   no trimming, and no scrollbar. Typed or pasted text shrinks the font automatically down to
   `MIN_FONT_SIZE` (12) and recalculates the slider `max` from the complete text. Once even 12px
@@ -110,7 +121,8 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
 
 - `ReadLetter` ignores `:letterId` and is still a placeholder. `Post` is now a static
   preparation page (envelope only), but its `:draftId` route is real: Browser Back there uses the
-  shared `useLeaveGuard` sentinel and offers “Move this letter to drafts?”. Its recipient picker
+  shared `useLeaveGuard` sentinel and offers the illustrated “Don't send?” prompt (bin → home,
+  folder “Draft it!!” → the drafts shelf). Its recipient picker
   reads `public.users` (`id, username, display_name`), so the live database needs the permissive
   “Authenticated users can view profiles” select policy in `supabase/reset.sql`. Selecting a user
   writes only `recipient_id` to that DRAFT row; the delivery row offers REGULAR / EXPRESS /
@@ -136,14 +148,15 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
   nor clears the flag, and `Drafts` tags rows where it is false as `auto-saved`. `[>]` saves
   (never creates a second row, never sets `SENT`) and opens `/post-office/post/:draftId`; for a
   brand-new letter the insert redirect is suppressed so the post route can use the returned id.
-  Post's Back sentinel reuses `useLeaveGuard({ exitTarget })`; Yes replaces the post entry with
-  `/post-office/drafts`.
+  Post's Back sentinel reuses `useLeaveGuard({ exitTarget })`; the folder choice replaces the post
+  entry with `/post-office/drafts`, the bin choice with `/home`.
 - `RECEIVED_LETTERS` (HouseDesk) and `SENT_LETTERS` (PostOfficeDesk) are duplicated 8-item arrays
   with the same ids/titles and no shared source of truth.
 - **Signature storage:** Cloudinary receives the PNG through an unsigned upload preset; the
-  `secure_url` goes in `letters.signature_path`. On reopen, the URL is fetched and converted to a
-  data URL before being handed to the canvas, because a cross-origin image would taint it. Replacing
-  or clearing a signature does not delete the old Cloudinary asset; unsigned uploads cannot.
+  `secure_url` goes in `letters.signature_path`. On reopen, the URL is loaded with
+  `crossOrigin = "anonymous"` and drawn straight onto the canvas; if that fails,
+  `imageUrlToDataUrl()` (fetch → blob → data URL) is kept as the fallback. Replacing or clearing a
+  signature does not delete the old Cloudinary asset; unsigned uploads cannot.
 - **Uncommitted work:** this is a git repo, but the current feature work is uncommitted; do not
   assume a deletion or overwrite can be recovered from history.
 - **Docs that mislead:** `README.md` is the stock Vite template. `PRD.md` describes Tailwind,
