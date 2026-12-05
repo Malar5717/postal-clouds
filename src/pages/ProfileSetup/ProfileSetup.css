@@ -94,3 +94,16 @@
   color: #a00;
   font-size: 0.85rem;
 }
+
+/* Autosave state line. Kept in the layout (min-height) so the card does not
+   shift when "saving…" / "auto-saved" appears. */
+.profile-setup__status {
+  min-height: 1.1em;
+  margin: 0;
+  color: #777;
+  font-size: 0.8rem;
+}
+
+.profile-setup__status--error {
+  color: #a00;
+}
