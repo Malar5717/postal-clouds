@@ -88,15 +88,21 @@ export default function useLeaveGuard({ active, exitTarget = null }) {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [active]);
 
-  function finishLeave(request) {
+  /* `destination` lets a caller override where a confirmed leave lands (the
+     composer's folder button always opens the drafts shelf). Without it, a
+     Back lands where the user came from and a route request uses its own
+     `to`. */
+  function finishLeave(request, destination = null) {
     if (!request) return;
 
     if (request.kind === "back") {
-      if (exitTarget) {
+      const exitTo = destination ?? exitTarget;
+
+      if (exitTo) {
         /* The re-armed sentinel is the current entry. Go back once to the
-           guarded page and let the ignore branch replace it with exitTarget.
+           guarded page and let the ignore branch replace it with exitTo.
            Do not mark this as a router navigation: that popstate is ours. */
-        pendingExitRef.current = exitTarget;
+        pendingExitRef.current = exitTo;
         sentinelActiveRef.current = false;
         ignorePopRef.current = true;
         window.history.back();
@@ -114,7 +120,7 @@ export default function useLeaveGuard({ active, exitTarget = null }) {
     /* The navigation itself fires popstate; the guard must not treat that as
        another attempt to leave. */
     leavingRef.current = true;
-    navigate(request.to, { replace: true });
+    navigate(destination ?? request.to, { replace: true });
   }
 
   function cancelLeave() {

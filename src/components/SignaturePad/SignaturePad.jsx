@@ -17,28 +17,99 @@ const SIGNATURE_MAX_WIDTH = 1.4;
 
 /* A small transparent drawing pad. The parent owns the PNG data URL so the
    compose recovery buffer can restore it after a reload and the autosave queue
-   can upload it. */
-function SignaturePad({ initialData = null, onChange, className = "" }) {
+   can upload it.
+
+   `initialImage` is an optional already-loaded (CORS-enabled) image element.
+   Drawing it straight onto the canvas avoids turning the Cloudinary URL into a
+   data URL first; the pad reports the resulting PNG through onImageRestored so
+   the parent can keep its usual data-URL state. */
+function SignaturePad({
+  initialData = null,
+  initialImage = null,
+  onChange,
+  onImageRestored,
+  className = "",
+}) {
   const canvasRef = useRef(null);
   const boxRef = useRef(null);
   const restoredRef = useRef(false);
   const dataUrlRef = useRef(initialData);
   const onChangeRef = useRef(onChange);
-  const [hasSignature, setHasSignature] = useState(Boolean(initialData));
+  const onImageRestoredRef = useRef(onImageRestored);
+  const [hasSignature, setHasSignature] = useState(
+    Boolean(initialData || initialImage),
+  );
 
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
 
-  /* Restore once after the canvas has mounted and been sized by the library. */
+  useEffect(() => {
+    onImageRestoredRef.current = onImageRestored;
+  }, [onImageRestored]);
+
+  /* Restore once after the canvas has mounted and been sized by the library.
+     A preloaded image is drawn directly (no blob round-trip); a data URL goes
+     through the signature_pad API as before. */
   useEffect(() => {
     if (restoredRef.current) return;
     restoredRef.current = true;
 
-    if (!initialData || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
-    canvasRef.current.fromDataURL(initialData);
-  }, [initialData]);
+    if (initialImage) {
+      const element = canvas.getCanvas();
+
+      if (!element) return;
+
+      /* Match the backing store to the CSS box before drawing, otherwise the
+         image is painted at the canvas' default 300×150 resolution and then
+         stretched by the resize observer. */
+      const ratio = Math.max(window.devicePixelRatio || 1, 1);
+      const width = element.offsetWidth;
+      const height = element.offsetHeight;
+
+      if (width && height) {
+        element.width = Math.round(width * ratio);
+        element.height = Math.round(height * ratio);
+      }
+
+      const drawWidth = width || element.width;
+      const drawHeight = height || element.height;
+
+      try {
+        const context = element.getContext("2d");
+
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        context.drawImage(initialImage, 0, 0, drawWidth, drawHeight);
+
+        /* Proves the canvas is untainted and gives the parent the same PNG
+           shape it expects from a user-drawn signature. */
+        const dataUrl = element.toDataURL("image/png");
+
+        dataUrlRef.current = dataUrl;
+        /* `hasSignature` already starts true whenever initialImage is set, so
+           success needs no state update here. */
+        onImageRestoredRef.current?.(dataUrl);
+      } catch {
+        /* CORS headers were missing after all: drop the pixels and let the
+           caller fall back to the fetch → blob conversion. Resetting the
+           backing store also clears the tainted-origin flag. The parent
+           remounts the pad with a fresh key, so defer the state reset. */
+        element.width = Math.max(element.width, 1);
+        dataUrlRef.current = null;
+        queueMicrotask(() => setHasSignature(false));
+        onImageRestoredRef.current?.(null);
+      }
+
+      return;
+    }
+
+    if (initialData) {
+      canvas.fromDataURL(initialData);
+    }
+  }, [initialData, initialImage]);
 
   /* react-signature-canvas clears on window resize by default. Instead, keep
      the bitmap matched to the CSS box and redraw the existing image scaled to

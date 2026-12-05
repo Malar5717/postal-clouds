@@ -9,7 +9,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 
 import SignaturePad from "../../components/SignaturePad/SignaturePad";
-import { imageUrlToDataUrl } from "../../lib/cloudinary";
+import {
+  imageUrlToDataUrl,
+  loadSignatureImage,
+} from "../../lib/cloudinary";
 import { useSupabase } from "../../lib/SupabaseProvider";
 import {
   clearComposeBuffer,
@@ -31,6 +34,7 @@ import {
   fittingCeiling,
   planEdit,
 } from "./fitToPage";
+import LeaveChoice from "./LeaveChoice";
 import useDraftSaver from "./useDraftSaver";
 import useLeaveGuard from "./useLeaveGuard";
 import "./ComposeLetter.css";
@@ -79,6 +83,8 @@ function ComposeLetter() {
   const [text, setText] = useState(initialBuffer?.text ?? "");
   const [signatureData, setSignatureData] = useState(initialSignatureData);
   const [signatureUrl, setSignatureUrl] = useState(initialSignatureUrl);
+  /* A directly loaded (CORS-enabled) image waiting for the pad to draw it. */
+  const [signatureImage, setSignatureImage] = useState(null);
   const [signatureDirty, setSignatureDirty] = useState(
     Boolean(initialBuffer?.signatureDirty),
   );
@@ -226,6 +232,9 @@ function ComposeLetter() {
     lastSignatureErrorRef.current = "";
     uploadedSignatureRef.current = { dataUrl: null, url: null };
 
+    /* A fresh drawing replaces any restored Cloudinary image. */
+    setSignatureImage(null);
+
     latestValuesRef.current = {
       ...latestValuesRef.current,
       signatureData: nextSignature,
@@ -237,6 +246,58 @@ function ComposeLetter() {
     setSignatureUrl(null);
     setSignatureDirty(true);
   }, []);
+
+  /* The pad finished restoring a directly loaded image and proved that the
+     canvas is untainted. Remember the PNG without marking the signature dirty,
+     so merely reopening a draft never triggers a re-upload. */
+  const applyLoadedSignatureDataUrl = useCallback((dataUrl) => {
+    const url = latestValuesRef.current.signatureUrl;
+
+    latestValuesRef.current = {
+      ...latestValuesRef.current,
+      signatureData: dataUrl,
+      signatureUrl: url,
+      signatureDirty: false,
+    };
+    uploadedSignatureRef.current = { dataUrl, url };
+    savedSnapshotRef.current = {
+      ...savedSnapshotRef.current,
+      signatureData: dataUrl,
+      signatureUrl: url,
+      signatureDirty: false,
+    };
+
+    setSignatureData(dataUrl);
+    setSignatureImage(null);
+  }, []);
+
+  /* `dataUrl` is null when the direct draw could not read the canvas (CORS
+     headers absent), in which case the old blob conversion still applies. */
+  const handleSignatureRestored = useCallback(
+    async (dataUrl) => {
+      if (signatureTouchedRef.current) return;
+
+      if (dataUrl) {
+        applyLoadedSignatureDataUrl(dataUrl);
+        return;
+      }
+
+      const url = latestValuesRef.current.signatureUrl;
+      if (!url) return;
+
+      try {
+        const fallback = await imageUrlToDataUrl(url);
+
+        if (signatureTouchedRef.current) return;
+
+        applyLoadedSignatureDataUrl(fallback);
+        setSignatureLoadVersion((version) => version + 1);
+      } catch {
+        flashToast("could not load signature");
+      }
+    },
+    [applyLoadedSignatureDataUrl, flashToast],
+  );
 
   useEffect(() => {
     latestValuesRef.current = {
@@ -378,34 +439,30 @@ function ComposeLetter() {
       };
       setSignatureUrl(storedSignatureUrl);
       setSignatureDirty(false);
+      setSignatureImage(null);
 
       if (!storedSignatureUrl) return;
 
       try {
-        const dataUrl = await imageUrlToDataUrl(storedSignatureUrl);
+        /* Preferred path: CORS-enabled image dragged straight onto the pad. */
+        const image = await loadSignatureImage(storedSignatureUrl);
 
         if (cancelled || signatureTouchedRef.current) return;
 
-        latestValuesRef.current = {
-          ...latestValuesRef.current,
-          signatureData: dataUrl,
-          signatureUrl: storedSignatureUrl,
-          signatureDirty: false,
-        };
-        uploadedSignatureRef.current = {
-          dataUrl,
-          url: storedSignatureUrl,
-        };
-        savedSnapshotRef.current = {
-          ...savedSnapshotRef.current,
-          signatureData: dataUrl,
-          signatureUrl: storedSignatureUrl,
-          signatureDirty: false,
-        };
-        setSignatureData(dataUrl);
+        setSignatureImage(image);
         setSignatureLoadVersion((version) => version + 1);
       } catch {
-        if (!cancelled) flashToast("could not load signature");
+        /* No CORS headers (or the image failed): keep the blob workaround. */
+        try {
+          const dataUrl = await imageUrlToDataUrl(storedSignatureUrl);
+
+          if (cancelled || signatureTouchedRef.current) return;
+
+          applyLoadedSignatureDataUrl(dataUrl);
+          setSignatureLoadVersion((version) => version + 1);
+        } catch {
+          if (!cancelled) flashToast("could not load signature");
+        }
       }
     }
 
@@ -420,6 +477,7 @@ function ComposeLetter() {
     supabase,
     flashToast,
     navigate,
+    applyLoadedSignatureDataUrl,
   ]);
 
   /* The font shrinks automatically as the letter grows. Once the page is full
@@ -620,11 +678,13 @@ function ComposeLetter() {
     navigate(to);
   }
 
-  async function confirmLeave() {
+  /* The folder always saves the opened row (never a second draft) and then
+     lands on the drafts shelf rather than wherever Back was headed. */
+  async function saveAndOpenDrafts() {
     const request = leaveRequest;
     if (!request) return;
 
-    const saved = await commitEditedDraft(request.explicit);
+    const saved = await commitEditedDraft(true);
 
     if (!saved) {
       /* Stay in edit mode with the changes, and put the history trap back if
@@ -635,7 +695,7 @@ function ComposeLetter() {
     }
 
     setLeaveRequest(null);
-    finishLeave(request);
+    finishLeave(request, "/post-office/drafts");
   }
 
   function discardLeave() {
@@ -763,7 +823,9 @@ function ComposeLetter() {
                 key={signatureLoadVersion}
                 className="compose__signature"
                 initialData={signatureData}
+                initialImage={signatureImage}
                 onChange={handleSignatureChange}
+                onImageRestored={handleSignatureRestored}
               />
             ) : (
               (signatureUrl || signatureData) && (
@@ -811,47 +873,13 @@ function ComposeLetter() {
       {/* Off-screen copy of the letter, used only to measure text height. */}
       <div ref={rulerRef} className="compose__ruler" aria-hidden="true" />
 
-      {leaveRequest && (
-        <div
-          className="compose__dialog-backdrop"
-          onClick={cancelLeave}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") cancelLeave();
-          }}
-        >
-          <div
-            className="compose__dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="compose-leave-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <p className="compose__dialog-text" id="compose-leave-title">
-              Save changes before leaving?
-            </p>
-
-            <div className="compose__dialog-actions">
-              <button
-                type="button"
-                className="compose__dialog-button"
-                onClick={confirmLeave}
-                disabled={savingDraft}
-                autoFocus
-              >
-                Yes
-              </button>
-
-              <button
-                type="button"
-                className="compose__dialog-button"
-                onClick={discardLeave}
-                disabled={savingDraft}
-              >
-                No
-              </button>
-            </div>
-          </div>
-        </div>
+      {isSavedDraft && isEditing && leaveRequest && (
+        <LeaveChoice
+          saving={savingDraft}
+          onDiscard={discardLeave}
+          onSave={saveAndOpenDrafts}
+          onCancel={cancelLeave}
+        />
       )}
 
       {showToast && (

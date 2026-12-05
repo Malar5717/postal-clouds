@@ -42,7 +42,10 @@ export async function uploadSignature(dataUrl) {
 
 /* SignaturePad's canvas API needs a data URL. Fetch the stored image instead
    of handing a cross-origin URL to the canvas, which would taint it and make a
-   later toDataURL() fail. */
+   later toDataURL() fail.
+
+   Kept as the fallback while the direct CORS load below is verified against
+   the live Cloudinary account. */
 export async function imageUrlToDataUrl(url) {
   const response = await fetch(url, { mode: "cors" });
 
@@ -58,5 +61,22 @@ export async function imageUrlToDataUrl(url) {
     reader.onerror = () =>
       reject(reader.error ?? new Error("could not read signature"));
     reader.readAsDataURL(blob);
+  });
+}
+
+/* Direct CORS image load. `crossOrigin` is set before `src` so Cloudinary's
+   response is fetched in CORS mode; the resulting element can be drawn onto
+   the signature canvas without tainting it, which keeps toDataURL() usable.
+
+   Rejects when the host does not send `Access-Control-Allow-Origin` for this
+   origin, so callers can fall back to imageUrlToDataUrl(). */
+export function loadSignatureImage(url) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+
+    image.crossOrigin = "anonymous";
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("could not load signature"));
+    image.src = url;
   });
 }
