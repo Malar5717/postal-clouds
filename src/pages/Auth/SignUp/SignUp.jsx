@@ -10,7 +10,7 @@ function SignUp() {
         routing="path"
         path="/auth/sign-up"
         signInUrl="/auth/sign-in"
-        fallbackRedirectUrl="/profile-setup"
+        fallbackRedirectUrl="/welcome"
       />
     </>
   );

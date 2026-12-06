@@ -3,11 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { clearReturnTo, rememberReturnTo } from "../../lib/returnTo";
 import "./AuthPrompt.css";
 
-/* Shown when an anonymous visitor tries to enter a signed-in-only area. The copy
-   depends on which area they were after; every caller passes a variant. */
+/* Shown when a visitor cannot use an area yet. The copy depends on the case:
+   anonymous visitors are asked to sign in, incomplete profiles to finish
+   setup. Every caller passes a variant. */
 const MESSAGES = {
   house: "uh oh, not your house",
   "post-office": "do you have a postal account?",
+  profile: "finish your profile to send and receive letters",
 };
 
 function AuthPrompt({ variant, returnTo, onClose }) {
@@ -37,19 +39,27 @@ function AuthPrompt({ variant, returnTo, onClose }) {
         <h2 id="auth-prompt-title">{MESSAGES[variant]}</h2>
 
         <div className="auth-prompt-actions">
-          <button
-            type="button"
-            onClick={() => continueTo("/auth/sign-up")}
-          >
-            Sign up
-          </button>
+          {variant === "profile" ? (
+            <button type="button" onClick={() => continueTo("/profile-setup")}>
+              Complete setup
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => continueTo("/auth/sign-up")}
+              >
+                Sign up
+              </button>
 
-          <button
-            type="button"
-            onClick={() => continueTo("/auth/sign-in")}
-          >
-            Log in
-          </button>
+              <button
+                type="button"
+                onClick={() => continueTo("/auth/sign-in")}
+              >
+                Log in
+              </button>
+            </>
+          )}
         </div>
       </section>
     </div>

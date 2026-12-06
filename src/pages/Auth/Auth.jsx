@@ -3,7 +3,7 @@ import { Navigate } from "react-router-dom";
 
 /* The old auth chooser is gone. This route remains as a safe landing point for
    old bookmark links: signed-out visitors start at sign-up, signed-in visitors
-   go straight to Home. */
+   go through /welcome (setup or their saved destination). */
 function Auth() {
   const { isLoaded, isSignedIn } = useAuth();
 
@@ -11,7 +11,7 @@ function Auth() {
 
   return (
     <Navigate
-      to={isSignedIn ? "/home" : "/auth/sign-up"}
+      to={isSignedIn ? "/welcome" : "/auth/sign-up"}
       replace
     />
   );

@@ -39,37 +39,72 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
 
 | Path | Page / notes |
 |---|---|
-| `/` | Preloader (public); `enter` → `/auth` |
+| `/` | Preloader (public); `enter` → `/welcome` (signed in) or `/auth/sign-up` |
 | `/auth` | Custom Auth page; signed-out buttons go to the Clerk routes |
-| `/auth/sign-up/*`, `/auth/sign-in/*` | Clerk prebuilt `SignUp` / `SignIn` |
+| `/auth/sign-up/*`, `/auth/sign-in/*` | Clerk prebuilt `SignUp` / `SignIn`; both land on `/welcome` |
 | `/home` | Home (public) |
-| `/letters` | HouseDesk (received inbox); inside the pathless `RequireAuth` layout |
-| `/letters/:letterId` | ReadLetter placeholder; inside `RequireAuth` |
-| `/post-office` | PostOfficeDesk (sent list); inside `RequireAuth` |
-| `/post-office/drafts` | Drafts list for the signed-in user; inside `RequireAuth` |
-| `/post-office/compose` | ComposeLetter (new draft); inside `RequireAuth` |
-| `/post-office/compose/:draftId` | ComposeLetter (opens an existing draft); inside `RequireAuth` |
-| `/post-office/post` | Post preparation (envelope); inside `RequireAuth` |
-| `/post-office/post/:draftId` | Post preparation for a saved draft; inside `RequireAuth` |
+| `/welcome` | Post-auth router; complete profiles → saved destination or `/home`, incomplete → `/profile-setup` |
+| `/profile-setup` | Setup/edit profile; signed-in only, skippable |
+| `/letters` | HouseDesk (received inbox); inside `RequireAuth` → `RequireProfile` |
+| `/letters/:letterId` | ReadLetter placeholder; inside `RequireAuth` → `RequireProfile` |
+| `/post-office` | PostOfficeDesk (sent list); inside `RequireAuth` → `RequireProfile` |
+| `/post-office/drafts` | Drafts list for the signed-in user; inside `RequireAuth` → `RequireProfile` |
+| `/post-office/compose` | ComposeLetter (new draft); inside `RequireAuth` → `RequireProfile` |
+| `/post-office/compose/:draftId` | ComposeLetter (opens an existing draft); inside `RequireAuth` → `RequireProfile` |
+| `/post-office/post` | Post preparation (envelope); inside `RequireAuth` → `RequireProfile` |
+| `/post-office/post/:draftId` | Post preparation for a saved draft; inside `RequireAuth` → `RequireProfile` |
 
 - **Clerk auth is live.** `SignIn`/`SignUp` use `routing="path"` with `path` props matching the
   wildcard routes; change both together. `RequireAuth` renders `AuthPrompt` instead of redirecting;
   closing it navigates to `/home`. Prompt copy switches on `/post-office` vs the house area.
+- **Profile completion gates member areas.** `/welcome` reads `public.users` through
+  `useProfileStatus`; `isProfileComplete` means the row exists *and* both `map_x`/`map_y` are set.
+  Incomplete users are sent to `/profile-setup` on sign-in and on every future sign-in until setup is
+  finished; complete users go to their saved destination (Clerk return-to) or `/home`. Member routes
+  sit behind `RequireProfile`, which shows the `AuthPrompt` `profile` variant (one “Complete setup”
+  button) instead of the page. Public pages such as `/home` stay open to incomplete users.
+  `RequireAuth` keeps the saved destination through `/welcome` and `/profile-setup`.
 - **Supabase is wired and used by features.** Profiles and letter drafts read/write it.
   `createSupabaseClient(getToken)` uses the `accessToken` callback, so each request gets Clerk’s
   Bearer token. In this mode `supabase.auth.*` throws — use Clerk for auth. `useSupabase()` returns
   `null` outside the provider.
-- **Profiles are created automatically.** `src/lib/useEnsureProfile.js` runs in `App` and inserts the
-  signed-in user’s `public.users` row when it is missing (id = Clerk `sub`, username = Clerk
-  username, display name = Clerk full name). This is required because `letters.sender_id` references
-  `users(id)` and the recipient picker pins that row as “YOU”. Accounts with no Clerk username are
-  skipped and still need `/profile-setup`. It dispatches `postal-clouds:profile-ready`, which the
-  post page listens for to reload the directory.
-- **Profile edits autosave.** `ProfileSetup` debounces display name/bio for 0.5 s, serializes writes
-  (an insert for the first row, then updates), flushes on hide/unmount, and shows
-  `saving…`/`auto-saved`. The save button still writes immediately and navigates; closing the page
-  flushes the pending write first. There is no leave prompt here. A completed autosave dispatches
-  `postal-clouds:profile-ready` too, since a new row becomes visible to others.
+- **Profiles are created only by completing setup.** Nothing inserts `public.users` in the
+  background. `ProfileSetup` creates the row on the explicit save, with id = Clerk `sub`,
+  username = Clerk username, display name/bio (optional), and the mandatory `map_x`/`map_y`.
+  Display name and bio stay optional; the location is required and marked `*`. Accounts with no
+  Clerk username cannot be inserted and the page explains why. Skipping with the X navigates to
+  `/home` and leaves the Clerk account with no Supabase row. On insert the page dispatches
+  `postal-clouds:profile-ready` (exported from `src/lib/profileState.js`) so open screens can reload
+  the directory.
+- **Profile edits autosave, but the first row does not.** `ProfileSetup` debounces display name/bio
+  for 0.5 s, serializes writes, flushes on hide/unmount, and shows `saving…`/`auto-saved`. Autosave
+  only ever *updates* an existing row; the first insert is armed solely by the save button and
+  requires a map location, so closing early never creates a profile. The save button writes
+  immediately and navigates to the saved destination or `/home`; there is no leave prompt here.
+- **Map location is part of the profile.** `public.users.map_x`/`map_y` are nullable
+  `double precision` normalised 0..1 canvas coordinates. A `users_map_pair` check requires both null
+  or both inside `0..1`, and the partial unique index `users_map_point_uidx` enforces “one pixel holds
+  one user”. `ProfileSetup` shows `PostalMap` beneath bio; a click snaps to a pixel centre, and for
+  an existing row the coordinates ride the same 0.5 s autosave as the text fields (a first row is
+  only written by the save button). Water clicks, taken pixels, and the
+  post-box footprint (`isOfficePixel`) are marked with a red X at the clicked pixel and never
+  written; a collision that slipped past the loaded list surfaces as the `23505`/`map_point` save
+  error. Everyone’s saved positions are read from `public.users` (the authenticated select policy)
+  and drawn as red dots; only the signed-in user’s own dot carries a username label
+  (`occupantLabels={false}`), and it is drawn from local state so it updates before the write lands.
+  Rows without coordinates stay valid but count as incomplete; `seed_users.sql` seeds deterministic
+  land pixels so the test profiles show up as dots.
+- **The map is a React port, not an iframe.** `src/components/PostalMap/PostalMap.jsx` renders the
+  640×640 canvas; `mapEngine.js` holds the deterministic terrain, land, and pixel-snapping helpers
+  and is covered by `mapEngine.test.js`; `mapPostBox.js` holds the post-box data URL copied verbatim
+  from `public/assets/map/postalclouds-map.html`. The seed (`postal-clouds`), `MAP_SIZE` (640), and
+  `MAP_CELL` (4) define what a stored coordinate means — do not change them once positions exist.
+  The static terrain is painted once into an offscreen canvas and blitted on each redraw; async
+  loads, resize ticks, and marker changes are coalesced with `requestAnimationFrame`, so a redraw
+  never recomputes the terrain. Wheel/pinch zoom (1–4×) and drag pan are clamped to the world, so
+  the frame never shows blank space; clicks are converted through the current view before snapping.
+  `maxPins`/pins preserve the original two-pin “You/Friend” behavior for non-profile use; profile
+  uses `maxPins={1}`, so a click replaces the dot.
 - `src/lib/TestSupabase.jsx` is a debug component currently commented out in `App.jsx`; enabling it
   runs a one-row `users` query and logs the result.
 - **Env:** `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,

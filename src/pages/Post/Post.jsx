@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 
 import { useSupabase } from "../../lib/SupabaseProvider";
-import { PROFILE_READY_EVENT } from "../../lib/useEnsureProfile";
+import { PROFILE_READY_EVENT } from "../../lib/profileState";
 import LeaveChoice from "../ComposeLetter/LeaveChoice";
 import useLeaveGuard from "../ComposeLetter/useLeaveGuard";
 import TimeCapsuleDate from "./TimeCapsuleDate";

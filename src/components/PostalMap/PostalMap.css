@@ -1,0 +1,23 @@
+/* Styling from the original canvas map, scoped to the component. */
+.postal-map {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border: 1px solid #000;
+  border-radius: 18px 8px 22px 10px / 10px 20px 8px 24px;
+  background: #fff;
+  cursor: grab;
+  touch-action: none;
+}
+
+.postal-map:active {
+  cursor: grabbing;
+}
+
+.postal-map:focus-visible {
+  outline: 2px solid #a6813f;
+  outline-offset: 3px;
+}

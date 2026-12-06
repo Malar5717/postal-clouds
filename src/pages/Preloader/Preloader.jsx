@@ -9,7 +9,7 @@ function Preloader() {
 
   function enter() {
     if (!isLoaded) return;
-    navigate(isSignedIn ? "/home" : "/auth/sign-up");
+    navigate(isSignedIn ? "/welcome" : "/auth/sign-up");
   }
 
   return (

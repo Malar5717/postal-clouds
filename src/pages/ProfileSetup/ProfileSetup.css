@@ -7,8 +7,17 @@
   background: #fffdf7;
 }
 
-.profile-setup__card {
+/* Card plus its save button, so the button can align with the card edge. */
+.profile-setup__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
   width: min(420px, 100%);
+}
+
+.profile-setup__card {
+  width: 100%;
   padding: 2rem;
   box-sizing: border-box;
 
@@ -25,7 +34,7 @@
 }
 
 .profile-setup__username {
-  margin: 0 0 1.25rem;
+  margin: 0 0 0.75rem;
   color: #777;
   font-size: 0.9rem;
 }
@@ -37,6 +46,37 @@
 .profile-setup__form {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+/* The details wrapper is transparent on narrow screens so its children stay
+   in the form's column; `order` keeps the map between bio and the actions. */
+.profile-setup__details {
+  display: contents;
+}
+
+.profile-setup__intro,
+.profile-setup__fields,
+.profile-setup__actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-setup__intro {
+  order: 1;
+}
+
+.profile-setup__fields {
+  order: 2;
+  gap: 12px;
+}
+
+.profile-setup__map {
+  order: 3;
+}
+
+.profile-setup__actions {
+  order: 4;
   gap: 12px;
 }
 
@@ -66,7 +106,8 @@
 }
 
 .profile-setup__form button,
-.profile-setup__card > button {
+.profile-setup__card > button,
+.profile-setup__save {
   align-self: flex-start;
   padding: 6px 14px;
   border: 0;
@@ -80,13 +121,23 @@
 }
 
 .profile-setup__form button:hover,
-.profile-setup__card > button:hover {
+.profile-setup__card > button:hover,
+.profile-setup__save:hover {
   background: #921515;
 }
 
-.profile-setup__form button:disabled {
+.profile-setup__form button:disabled,
+.profile-setup__save:disabled {
   cursor: wait;
   opacity: 0.7;
+}
+
+/* The save action lives outside the card, aligned with its right edge. */
+.profile-setup__save {
+  align-self: flex-end;
+  padding: 9px 20px;
+  font-size: 1rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
 }
 
 .profile-setup__error {
@@ -106,4 +157,77 @@
 
 .profile-setup__status--error {
   color: #a00;
+}
+
+.profile-setup__bio-count {
+  align-self: flex-end;
+  color: #777;
+  font-size: 0.8rem;
+}
+
+.profile-setup__map {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-setup__map-label {
+  font-size: 0.9rem;
+}
+
+.profile-setup__map-hint {
+  min-height: 1.1em;
+  margin: 0;
+  color: #777;
+  font-size: 0.8rem;
+}
+
+/* Desktop: a wide two-column card. The map's square size is capped by the
+   viewport height so the whole card fits without vertical scrolling. */
+@media (min-width: 820px) {
+  .profile-setup {
+    padding: clamp(16px, 4vh, 40px);
+  }
+
+  /* Exactly the two columns plus padding; no leftover width. */
+  .profile-setup__stack {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .profile-setup__card {
+    width: auto;
+    max-width: 100%;
+    padding: clamp(1.25rem, 2.5vh, 2rem);
+  }
+
+  .profile-setup__form {
+    display: grid;
+    grid-template-columns: 340px auto;
+    column-gap: clamp(1.25rem, 2.5vw, 2.5rem);
+    align-items: start;
+  }
+
+  .profile-setup__details {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .profile-setup__intro {
+    order: initial;
+  }
+
+  .profile-setup__fields {
+    order: initial;
+  }
+
+  .profile-setup__actions {
+    order: initial;
+  }
+
+  .profile-setup__map {
+    order: initial;
+    width: min(540px, calc(100dvh - 220px), 42vw);
+  }
 }

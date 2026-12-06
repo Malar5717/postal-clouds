@@ -20,11 +20,16 @@ function RequireAuth() {
   const navigate = useNavigate();
 
   /* A successful auth redirect has landed on the protected page, so the saved
-     destination is no longer needed. Profile setup is the exception: sign-up
-     lands there before the destination is used, so keep it until that page
-     consumes or abandons it. */
+     destination is no longer needed. The post-auth landing (/welcome) and
+     profile setup are exceptions: they run before the destination is used, so
+     keep it until that page consumes or abandons it. */
   useEffect(() => {
-    if (isLoaded && isSignedIn && pathname !== "/profile-setup") {
+    if (
+      isLoaded &&
+      isSignedIn &&
+      pathname !== "/profile-setup" &&
+      pathname !== "/welcome"
+    ) {
       clearReturnTo();
     }
   }, [isLoaded, isSignedIn, pathname]);

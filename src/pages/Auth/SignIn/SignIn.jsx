@@ -1,7 +1,6 @@
 import { SignIn as ClerkSignIn } from "@clerk/clerk-react";
 
 import AuthCloseButton from "../../../components/AuthCloseButton/AuthCloseButton";
-import { readReturnTo } from "../../../lib/returnTo";
 
 function SignIn() {
   return (
@@ -11,7 +10,7 @@ function SignIn() {
         routing="path"
         path="/auth/sign-in"
         signUpUrl="/auth/sign-up"
-        fallbackRedirectUrl={readReturnTo() ?? "/home"}
+        fallbackRedirectUrl="/welcome"
       />
     </>
   );
