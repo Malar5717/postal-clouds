@@ -1,42 +1,107 @@
+/* Profile setup is the same sheet of paper as the auth forms: a red band, a
+   title pill straddling it, underlined fields, the map framed like a box on
+   the page, a torn bottom edge and the action pill below the right corner. */
+
 .profile-setup {
-  display: grid;
-  place-items: center;
+  display: flex;
   min-height: 100dvh;
-  padding: 24px;
   box-sizing: border-box;
-  background: #fffdf7;
+  padding: 40px 20px;
+  background: #ffffff;
+  color: #3a2f20;
 }
 
-/* Card plus its save button, so the button can align with the card edge. */
+/* Card plus its action button. `margin: auto` keeps the sheet centred and
+   still lets a tall viewport scroll from the top instead of clipping it. */
 .profile-setup__stack {
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  width: min(420px, 100%);
+  gap: 30px;
+  width: min(calc(100vw - 64px), 340px);
+  margin: auto;
 }
 
 .profile-setup__card {
-  width: 100%;
-  padding: 2rem;
+  position: relative;
   box-sizing: border-box;
-
-  border: 1px solid #888;
-  border-radius: 13px;
+  padding: 42px 26px 32px;
+  border: 1px solid #6f6a63;
+  border-bottom: none;
   background: #fff;
-  color: #222;
+  color: #3a2f20;
+  font-size: 14px;
 }
 
+.profile-setup__band {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 20px;
+  background: #b51b1b;
+}
+
+/* Sheet heading; the pill overlaps the red band like the design. */
 .profile-setup__card h1 {
-  margin: 0 0 0.5rem;
-  font-size: 1.5rem;
+  margin: 0;
+  font-size: 1.1rem;
   font-weight: normal;
 }
 
-.profile-setup__username {
-  margin: 0 0 0.75rem;
-  color: #777;
-  font-size: 0.9rem;
+.profile-setup__card h1.profile-setup__pill {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 3;
+  padding: 3px 14px;
+  border: 1px solid #6f6a63;
+  border-radius: 999px;
+  background: #fff;
+  color: #3a2f20;
+  font-size: 13px;
+  font-weight: normal;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+/* Shared close control is fixed by default; pin it just outside the sheet's
+   top-left corner. The white box keeps the × legible. */
+.profile-setup__close.auth-close {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #6f6a63;
+  border-radius: 6px;
+  background: #fff;
+  color: #111;
+  font-size: 17px;
+  line-height: 1;
+  transform: translate(calc(-100% - 3px), calc(-100% - 3px));
+}
+
+.profile-setup__close.auth-close:hover {
+  background: #fff;
+  color: #111;
+}
+
+.profile-setup__tear {
+  position: absolute;
+  right: -1px;
+  bottom: -12px;
+  left: -1px;
+  height: 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='12' viewBox='0 0 20 12'%3E%3Cpath d='M0 0H20L10 12Z' fill='%23fff'/%3E%3Cpath d='M0 0L10 12L20 0' fill='none' stroke='%236f6a63' stroke-width='1'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 20px 12px;
 }
 
 .profile-setup__message {
@@ -46,104 +111,87 @@
 .profile-setup__form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
 }
 
-/* The details wrapper is transparent on narrow screens so its children stay
-   in the form's column; `order` keeps the map between bio and the actions. */
-.profile-setup__details {
-  display: contents;
-}
-
-.profile-setup__intro,
-.profile-setup__fields,
-.profile-setup__actions {
+.profile-setup__field-group {
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 
-.profile-setup__intro {
-  order: 1;
+.profile-setup__field {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.profile-setup__fields {
-  order: 2;
-  gap: 12px;
+.profile-setup__field-label {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.profile-setup__map {
-  order: 3;
+.profile-setup__field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 2px 1px;
+  border: none;
+  border-bottom: 1px solid #6f6a63;
+  border-radius: 0;
+  background: transparent;
+  color: #3a2f20;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  outline: none;
 }
 
-.profile-setup__actions {
-  order: 4;
-  gap: 12px;
+.profile-setup__hint {
+  margin: 0;
+  color: #777;
+  font-size: 10px;
 }
 
-.profile-setup__form label {
+.profile-setup__location {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 0.9rem;
 }
 
-.profile-setup__form input,
-.profile-setup__form textarea {
-  width: 100%;
-  padding: 7px 9px;
-  box-sizing: border-box;
-
-  border: 1px solid #999;
-  border-radius: 6px;
-  background: #fffdf7;
-  color: #222;
-  font-family: inherit;
-  font-size: 0.95rem;
+.profile-setup__map-frame {
+  padding: 0;
+  border: 1px solid #6f6a63;
+  background: #fff;
 }
 
-.profile-setup__form textarea {
-  resize: vertical;
+/* The framed box replaces the map's own hand-drawn border. */
+.profile-setup__map-frame .postal-map {
+  border: none;
+  border-radius: 0;
 }
 
-.profile-setup__form button,
-.profile-setup__card > button,
-.profile-setup__save {
-  align-self: flex-start;
-  padding: 6px 14px;
-  border: 0;
-  border-radius: 6px;
-
-  background: #b51b1b;
-  color: #fff;
-  font-family: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
+.profile-setup__map-hint {
+  min-height: 1.1em;
+  margin: 2px 0 0;
+  padding: 0;
+  color: #777;
+  font-size: 10px;
 }
 
-.profile-setup__form button:hover,
-.profile-setup__card > button:hover,
-.profile-setup__save:hover {
-  background: #921515;
-}
-
-.profile-setup__form button:disabled,
-.profile-setup__save:disabled {
-  cursor: wait;
-  opacity: 0.7;
-}
-
-/* The save action lives outside the card, aligned with its right edge. */
-.profile-setup__save {
-  align-self: flex-end;
-  padding: 9px 20px;
-  font-size: 1rem;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
+.profile-setup__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .profile-setup__error {
   margin: 0;
-  color: #a00;
-  font-size: 0.85rem;
+  color: #b51b1b;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 /* Autosave state line. Kept in the layout (min-height) so the card does not
@@ -152,82 +200,97 @@
   min-height: 1.1em;
   margin: 0;
   color: #777;
-  font-size: 0.8rem;
+  font-size: 11px;
 }
 
 .profile-setup__status--error {
-  color: #a00;
+  color: #b51b1b;
 }
 
-.profile-setup__bio-count {
-  align-self: flex-end;
-  color: #777;
-  font-size: 0.8rem;
+/* Below the sheet: deletion text on the left, the submit pill on the right. */
+.profile-setup__actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
 }
 
-.profile-setup__map {
+/* Account deletion: plain red underlined text, no box. Asking first keeps a
+   single click from destroying the account. */
+.profile-setup__danger {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
 }
 
-.profile-setup__map-label {
-  font-size: 0.9rem;
-}
-
-.profile-setup__map-hint {
-  min-height: 1.1em;
+.profile-setup__delete-prompt {
   margin: 0;
-  color: #777;
-  font-size: 0.8rem;
+  color: #6f6a63;
+  font-size: 10px;
+  line-height: 1.4;
 }
 
-/* Desktop: a wide two-column card. The map's square size is capped by the
-   viewport height so the whole card fits without vertical scrolling. */
-@media (min-width: 820px) {
-  .profile-setup {
-    padding: clamp(16px, 4vh, 40px);
-  }
+.profile-setup__delete,
+.profile-setup__delete-cancel {
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.3;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 
-  /* Exactly the two columns plus padding; no leftover width. */
-  .profile-setup__stack {
-    width: fit-content;
-    max-width: 100%;
-  }
+.profile-setup__delete {
+  color: #b51b1b;
+}
 
-  .profile-setup__card {
-    width: auto;
-    max-width: 100%;
-    padding: clamp(1.25rem, 2.5vh, 2rem);
-  }
+.profile-setup__delete-cancel {
+  color: #6f6a63;
+}
 
-  .profile-setup__form {
-    display: grid;
-    grid-template-columns: 340px auto;
-    column-gap: clamp(1.25rem, 2.5vw, 2.5rem);
-    align-items: start;
-  }
+.profile-setup__delete:disabled,
+.profile-setup__delete-cancel:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 
-  .profile-setup__details {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
+/* The action sits outside the sheet, level with its right edge. */
+.profile-setup__save {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 5px 16px;
+  border: 1px solid #6f6a63;
+  border-radius: 999px;
+  background: #fff;
+  color: #3a2f20;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+}
 
-  .profile-setup__intro {
-    order: initial;
-  }
+.profile-setup__save:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 
-  .profile-setup__fields {
-    order: initial;
-  }
-
-  .profile-setup__actions {
-    order: initial;
-  }
-
-  .profile-setup__map {
-    order: initial;
-    width: min(540px, calc(100dvh - 220px), 42vw);
-  }
+/* Recovery action on the load-error state. */
+.profile-setup__card > button {
+  align-self: flex-start;
+  margin-top: 12px;
+  padding: 5px 16px;
+  border: 1px solid #6f6a63;
+  border-radius: 999px;
+  background: #fff;
+  color: #3a2f20;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
 }

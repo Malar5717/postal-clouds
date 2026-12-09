@@ -13,10 +13,6 @@
   background: #fff;
 }
 
-.signature-pad[data-signed="true"] .signature-pad__box {
-  border-color: transparent;
-}
-
 .signature-pad__canvas {
   display: block;
   width: 100%;

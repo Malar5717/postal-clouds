@@ -41,22 +41,32 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
 |---|---|
 | `/` | Preloader (public); `enter` → `/welcome` (signed in) or `/auth/sign-up` |
 | `/auth` | Custom Auth page; signed-out buttons go to the Clerk routes |
-| `/auth/sign-up/*`, `/auth/sign-in/*` | Clerk prebuilt `SignUp` / `SignIn`; both land on `/welcome` |
+| `/auth/sign-up/*`, `/auth/sign-in/*` | Custom paper forms using Clerk `useSignUp` / `useSignIn`; both land on `/welcome` |
+| `/auth/sso-callback` | Google OAuth round-trip (`AuthenticateWithRedirectCallback`) → `/welcome` |
 | `/home` | Home (public) |
 | `/welcome` | Post-auth router; complete profiles → saved destination or `/home`, incomplete → `/profile-setup` |
 | `/profile-setup` | Setup/edit profile; signed-in only, skippable |
 | `/letters` | HouseDesk (received inbox); inside `RequireAuth` → `RequireProfile` |
-| `/letters/:letterId` | ReadLetter placeholder; inside `RequireAuth` → `RequireProfile` |
-| `/post-office` | PostOfficeDesk (sent list); inside `RequireAuth` → `RequireProfile` |
+| `/letters/:letterId` | ReadLetter (single letter, RLS-scoped); inside `RequireAuth` → `RequireProfile` |
+| `/post-office` | PostOfficeDesk (sent list, real rows); inside `RequireAuth` → `RequireProfile` |
 | `/post-office/drafts` | Drafts list for the signed-in user; inside `RequireAuth` → `RequireProfile` |
 | `/post-office/compose` | ComposeLetter (new draft); inside `RequireAuth` → `RequireProfile` |
 | `/post-office/compose/:draftId` | ComposeLetter (opens an existing draft); inside `RequireAuth` → `RequireProfile` |
-| `/post-office/post` | Post preparation (envelope); inside `RequireAuth` → `RequireProfile` |
-| `/post-office/post/:draftId` | Post preparation for a saved draft; inside `RequireAuth` → `RequireProfile` |
+| `/post-office/post` | Post preparation (no id → POST reports “open a saved draft”); inside `RequireAuth` → `RequireProfile` |
+| `/post-office/post/:draftId` | Post preparation + POST for a saved draft; inside `RequireAuth` → `RequireProfile` |
 
-- **Clerk auth is live.** `SignIn`/`SignUp` use `routing="path"` with `path` props matching the
-  wildcard routes; change both together. `RequireAuth` renders `AuthPrompt` instead of redirecting;
-  closing it navigates to `/home`. Prompt copy switches on `/post-office` vs the house area.
+- **Clerk auth is live.** `SignIn`/`SignUp` are custom forms built on Clerk’s `useSignIn()` /
+  `useSignUp()` hooks, sharing `pages/Auth/AuthPaper` (paper frame + zigzag + “powered by clerk”)
+  and `AuthField`. Both start with a Google button (`authenticateWithRedirect` → the public
+  `/auth/sso-callback` route → `/welcome`) above an “or” rule and the email form. Sign-up collects
+  first/last name, username, email and password; if Clerk requires email verification it swaps to a
+  code state on the same sheet. Sign-in is email + password, with a “forgot password?” link
+  (reset code + new password) and an email-code second-factor state. Both call `setActive` and
+  navigate to `/welcome`; already-signed-in visitors are redirected there. `#clerk-captcha` is
+  present for Clerk bot protection. The old prebuilt `routing="path"` config is gone, so Clerk
+  dashboard requirements (enabled fields, verification strategy, Google connection) now matter.
+  `RequireAuth` renders `AuthPrompt` instead of redirecting; closing it navigates to `/home`.
+  Prompt copy switches on `/post-office` vs the house area.
 - **Profile completion gates member areas.** `/welcome` reads `public.users` through
   `useProfileStatus`; `isProfileComplete` means the row exists *and* both `map_x`/`map_y` are set.
   Incomplete users are sent to `/profile-setup` on sign-in and on every future sign-in until setup is
@@ -81,6 +91,20 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
   only ever *updates* an existing row; the first insert is armed solely by the save button and
   requires a map location, so closing early never creates a profile. The save button writes
   immediately and navigates to the saved destination or `/home`; there is no leave prompt here.
+- **Account deletion sits outside the card, opposite the save button.** A red underlined
+  `delete account` text (no box) asks Yes/No. Deletion follows the product rules: the user's own
+  drafts, still-`SCHEDULED` letters and time capsules (scheduled or delivered) are deleted
+  explicitly; every other sent letter is kept with `sender_id` set null (“unknown sender”); letters
+  received from others are kept with `recipient_id` set null. Signature files are removed by token
+  only for the deleted rows, so kept letters still show their signature. Then the `public.users` row
+  and finally the Clerk user go. `sender_id` and `recipient_id` are nullable with
+  `ON DELETE SET NULL`; the “Senders can delete drafts and capsules” / “Users can delete their own
+  profile” policies and the `DELETE` grants come from
+  `supabase/migrations/20261211000000_ensure_letters_sender_fk.sql`,
+  `20261210000000_allow_profile_delete.sql` and `20261212000000_account_deletion_rules.sql`; without
+  them the deletes fail, match nothing, or leave the mailbox consequence to a cascade. The old
+  “recipient required unless draft” check is gone because it made the recipient SET NULL fail; the
+  post page still refuses to post without a recipient.
 - **Map location is part of the profile.** `public.users.map_x`/`map_y` are nullable
   `double precision` normalised 0..1 canvas coordinates. A `users_map_pair` check requires both null
   or both inside `0..1`, and the partial unique index `users_map_point_uidx` enforces “one pixel holds
@@ -154,22 +178,27 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
 
 ## Current state / traps
 
-- `ReadLetter` ignores `:letterId` and is still a placeholder. `Post` is now a static
-  preparation page (envelope only), but its `:draftId` route is real: Browser Back there uses the
-  shared `useLeaveGuard` sentinel and offers the illustrated “Don't send?” prompt (bin → home,
-  folder “Draft it!!” → the drafts shelf). Its recipient picker
-  reads `public.users` (`id, username, display_name`), so the live database needs the permissive
+- `HouseDesk` lists real `letters` rows where `recipient_id = userId` and `status = 'DELIVERED'`;
+  `PostOfficeDesk` lists real rows where `sender_id = userId`, including `SCHEDULED` and
+  `IN_TRANSIT`. The old duplicated `RECEIVED_LETTERS`/`SENT_LETTERS` arrays are gone.
+  `ReadLetter` loads one row by `:letterId`; RLS decides readability (senders see their own,
+  recipients only `DELIVERED`), so a null result means “not available”, not an error. HouseDesk
+  opens `StampsOverlay` (a temporary overlay, not a route).
+- **Post preparation (`/post-office/post/:draftId`)** is live. Its recipient picker reads
+  `public.users` (`id, username, display_name`), so the live database needs the permissive
   “Authenticated users can view profiles” select policy in `supabase/reset.sql`. Selecting a user
-  writes only `recipient_id` to that DRAFT row; the delivery row offers REGULAR / EXPRESS /
-  TIME CAPSULED as local-only choices (the enum only has `EXPRESS` / `SNAIL_MAIL`), and POST is
-  still inert. The picker pins the sender's own profile first with a “YOU” badge; choosing
-  yourself selects TIME CAPSULED and disables the other two. TIME CAPSULED (or the calendar shortcut
-  on its edge) opens a floating day/month/year scroll wheel (`TimeCapsuleDate.jsx`) sized to the
-  TIME CAPSULED button and overlapping its top-right corner; choosing another delivery or pressing
-  SET closes it. Nothing is stamped until SET is pressed; then
-  `public/assets/post_prep/wax.png` is drawn over the envelope centre with “sealed until
-  dd/mm/yyyy” overlaid. Turning the wheels afterwards does not move the seal until SET is pressed
-  again. The date is UI state only — no scheduling and no `delivery_type` write.
+  writes only `recipient_id` to that DRAFT row; the picker pins the sender first with a “YOU” badge,
+  and choosing yourself selects TIME CAPSULED and disables REGULAR/EXPRESS. Delivery type
+  (REGULAR / EXPRESS / TIME CAPSULED) and the capsule date are local choices held in
+  `sessionStorage` (`postal-clouds:post-details:<draftId>`) until POST stamps them onto the row.
+  TIME CAPSULED (or its calendar shortcut) opens a
+  floating day/month/year scroll wheel (`TimeCapsuleDate.jsx`); nothing is stamped until SET, then
+  `wax.png` drops onto the envelope with a ring/sparks/shake and “sealed until dd/mm/yyyy”.
+  POST writes the real transition: REGULAR → `IN_TRANSIT` + `deliver_at` (+2 days), EXPRESS →
+  `IN_TRANSIT` + `deliver_at` (+2 hours), TIME CAPSULED → `SCHEDULED` + `scheduled_for`; `sent_at`
+  is always set and `pg_cron` alone writes `DELIVERED`. Post's leave guard is the compact Yes/No
+  `LeaveConfirm` (not compose's illustrated prompt); confirmed Back exits to
+  `/post-office/drafts`, the home button prompts too.
 - **Draft flow:** Compose autosaves title/content/font size/signature to `public.letters`
   (`status = 'DRAFT'`) after 1.5 s, keeps a per-tab `sessionStorage` recovery buffer, and updates
   the same row through `/post-office/compose/:draftId`. `font_size` is nullable
@@ -182,16 +211,21 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
   deliberate `[draft]`, `[save]`, or `[>]` click; autosave omits the column so it neither sets
   nor clears the flag, and `Drafts` tags rows where it is false as `auto-saved`. `[>]` saves
   (never creates a second row, never sets `SENT`) and opens `/post-office/post/:draftId`; for a
-  brand-new letter the insert redirect is suppressed so the post route can use the returned id.
-  Post's Back sentinel reuses `useLeaveGuard({ exitTarget })`; the folder choice replaces the post
-  entry with `/post-office/drafts`, the bin choice with `/home`.
-- `RECEIVED_LETTERS` (HouseDesk) and `SENT_LETTERS` (PostOfficeDesk) are duplicated 8-item arrays
-  with the same ids/titles and no shared source of truth.
+  brand-new letter the save is awaited with `navigateOnInsert: false`, so the post route uses the
+  returned id.
+- **Profile gate:** `/welcome` routes complete profiles to their saved destination (or `/home`) and
+  incomplete ones to `/profile-setup`. `RequireProfile` wraps every member route and shows the
+  `AuthPrompt` `profile` variant until the `users` row exists **and** both map coordinates are set.
+  Profiles are created only by the save button; display name/bio (and, for an existing row, map
+  coordinates) autosave after 0.5 s. `postal-clouds:profile-ready` is dispatched on insert so open
+  screens reload the directory.
 - **Signature storage:** Cloudinary receives the PNG through an unsigned upload preset; the
-  `secure_url` goes in `letters.signature_path`. On reopen, the URL is loaded with
+  `secure_url` goes in `letters.signature_path` and the upload’s one-shot `delete_token` in
+  `letters.signature_delete_token` (`return_delete_token=true`). On reopen, the URL is loaded with
   `crossOrigin = "anonymous"` and drawn straight onto the canvas; if that fails,
-  `imageUrlToDataUrl()` (fetch → blob → data URL) is kept as the fallback. Replacing or clearing a
-  signature does not delete the old Cloudinary asset; unsigned uploads cannot.
+  `imageUrlToDataUrl()` (fetch → blob → data URL) is kept as the fallback. Account deletion removes
+  files that have a token; assets uploaded before that column existed, or while the preset did not
+  return a token, cannot be removed from the browser.
 - **Uncommitted work:** this is a git repo, but the current feature work is uncommitted; do not
   assume a deletion or overwrite can be recovered from history.
 - **Docs that mislead:** `README.md` is the stock Vite template. `PRD.md` describes Tailwind,
@@ -201,12 +235,17 @@ Routes are a flat table in `src/App.jsx` (no catch-all):
 
 ## Open work
 
-1. Wire real received/sent letter data through `useSupabase()`; de-duplicate the two letter arrays
-   and replace `ReadLetter` plus the remaining Post preparation placeholder. Draft persistence and
-   the compose → post hand-off are already implemented.
+1. Browser-verify the full mail loop against a live project: a posted REGULAR/EXPRESS letter moving
+   to `IN_TRANSIT`, a TIME CAPSULED letter moving to `SCHEDULED` with `scheduled_for`, and the
+   `pg_cron` job flipping it to `DELIVERED` for the recipient. The client-side queries and status
+   writes exist; the cron side is schema/deployment, not repo code.
 2. Browser-verify compose (type and paste past capacity: no text lost, font shrinks to 12px, further
    input is dropped with the warning, and the paper never scrolls), the signature pad (draw, clear,
    resize, reload recovery), and the Cloudinary upload/reopen/clear path with a configured unsigned
    preset.
-3. Add Cloudinary asset cleanup if replaced/cleared signature images need to be removed; that
-   requires a signed server-side delete because the browser only has an unsigned preset.
+3. `reset.sql` now mirrors the deployed `letter_delivery_type`
+   (`REGULAR`/`EXPRESS`/`TIME_CAPSULED`); keep it in sync if a label is ever added, because the
+   account-deletion filter and delete policy compare `delivery_type::text = 'TIME_CAPSULED'`.
+4. Replacing or clearing a signature still leaves the previous Cloudinary file behind: only account
+   deletion removes files, via the stored delete token. Cleaning up superseded uploads needs a
+   signed server-side delete because the browser only has an unsigned preset.

@@ -22,7 +22,7 @@ function patchLatest(ref, patch) {
   ref.current = { ...ref.current, ...patch };
 }
 
-/* Decide what goes into letters.signature_path.
+/* Decide what goes into letters.signature_path (and its delete token).
 
    undefined -> leave the stored value alone (upload failed / no Cloudinary)
    null      -> clear it (the pad was cleared)
@@ -35,12 +35,12 @@ async function signatureForSave(current, uploadedSignatureRef) {
 
   /* Same drawing that was uploaded before: reuse the URL, no second upload. */
   if (current.signatureData === uploaded.dataUrl) {
-    return { path: uploaded.url };
+    return { path: uploaded.url, deleteToken: uploaded.deleteToken };
   }
 
   if (!current.signatureData) {
     uploadedSignatureRef.current = { dataUrl: null, url: null };
-    return { path: null };
+    return { path: null, deleteToken: null };
   }
 
   if (!isCloudinaryConfigured()) {
@@ -48,8 +48,11 @@ async function signatureForSave(current, uploadedSignatureRef) {
   }
 
   try {
+    const stored = await uploadSignature(current.signatureData);
+
     return {
-      path: await uploadSignature(current.signatureData),
+      path: stored.url,
+      deleteToken: stored.deleteToken ?? null,
       uploadedDataUrl: current.signatureData,
     };
   } catch (error) {
@@ -100,6 +103,7 @@ export default async function saveDraftOnce({
       uploadedSignatureRef.current = {
         dataUrl: signature.uploadedDataUrl,
         url: signature.path,
+        deleteToken: signature.deleteToken,
       };
       patchLatest(latestValuesRef, { signatureUrl: signature.path });
       setSignatureUrl(signature.path);
@@ -114,6 +118,12 @@ export default async function saveDraftOnce({
     /* undefined means "leave the old signature_path alone". */
     if (signature.path !== undefined) {
       values.signature_path = signature.path;
+
+      /* Reused uploads may not know the token (drafts loaded from the DB);
+         leave the stored token alone in that case. */
+      if (signature.deleteToken !== undefined) {
+        values.signature_delete_token = signature.deleteToken;
+      }
     }
 
     /* Only a deliberate click flips this. Autosave omits the column entirely,

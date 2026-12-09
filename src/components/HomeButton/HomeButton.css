@@ -1,0 +1,35 @@
+/* Pinned to the top-left corner. Sized and rounded like the signed-in tools
+   cluster on the right (32px tall, 8px corners) so the two corners match. */
+.home-button {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  border-radius: 8px;
+  background: #ffffff;
+  color: #3a2f20;
+
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.home-button:hover {
+  background: #b51b1b;
+  color: #ffffff;
+}
+
+.home-button:focus-visible {
+  outline: 2px solid #111827;
+  outline-offset: 2px;
+}

@@ -25,6 +25,7 @@ dist-ssr
 *.sw?
 
 supabase
+schema.json
 
 # Local ops notes
 HOSTING_PLAN.md

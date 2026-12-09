@@ -24,7 +24,7 @@
 .leave-choice__panel {
   display: grid;
   place-items: center;
-  width: min(92vw, 600px);
+  width: min(92vw, 420px);
   animation: leave-choice-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
@@ -36,7 +36,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: clamp(28px, 8vw, 96px);
+  gap: clamp(20px, 5vw, 56px);
 }
 
 /* Transparent hit area: the artwork and its label are the button. */
@@ -44,14 +44,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 9px;
   padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: 10px;
   background: transparent;
   color: #000;
   font-family: inherit;
-  font-size: clamp(14px, 1.7vw, 18px);
+  font-size: clamp(13px, 1.4vw, 15px);
   line-height: 1.1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -59,7 +59,7 @@
 
 .leave-choice__choice:focus-visible {
   outline: 3px solid #000;
-  outline-offset: 8px;
+  outline-offset: 6px;
 }
 
 .leave-choice__choice:disabled {
@@ -76,7 +76,7 @@
 .leave-choice__art img {
   display: block;
   width: auto;
-  height: clamp(84px, 16vh, 150px);
+  height: clamp(58px, 10vh, 96px);
   user-select: none;
   -webkit-user-drag: none;
 }
@@ -84,7 +84,7 @@
 /* The folder artwork is much wider than the dustbin, so it needs a slightly
    smaller height to read as the same visual weight. */
 .leave-choice__choice--draft .leave-choice__art img {
-  height: clamp(68px, 13vh, 122px);
+  height: clamp(46px, 8vh, 78px);
 }
 
 /* A small, springy lean towards the side the character sits on. */
@@ -131,10 +131,10 @@
 }
 
 .leave-choice__message {
-  margin: clamp(20px, 4vh, 34px) 0 0;
-  font-size: clamp(26px, 4.2vw, 40px);
+  margin: clamp(14px, 2.5vh, 20px) 0 0;
+  font-size: clamp(17px, 2.2vw, 22px);
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.1;
   letter-spacing: 0.02em;
   text-align: center;
 }

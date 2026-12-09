@@ -5,8 +5,10 @@ import { useUser } from "@clerk/clerk-react";
 import AuthCloseButton from "../../components/AuthCloseButton/AuthCloseButton";
 import PostalMap from "../../components/PostalMap/PostalMap";
 import { useSupabase } from "../../lib/SupabaseProvider";
+import { deleteSignatureByToken } from "../../lib/cloudinary";
 import { PROFILE_READY_EVENT, shouldSkipInsert } from "../../lib/profileState";
 import { clearReturnTo, readReturnTo } from "../../lib/returnTo";
+import clerkErrorMessage from "../Auth/clerkErrorMessage";
 import "./ProfileSetup.css";
 
 /* Delay after the last keystroke before the form writes itself to the row.
@@ -82,6 +84,9 @@ function ProfileSetup() {
   const [saving, setSaving] = useState(false);
   const [autosave, setAutosave] = useState({ state: "idle", error: "" });
   const [reloadKey, setReloadKey] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletePending, setDeletePending] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   /* The row's existence is checked and updated inside the async writer, so it
      lives in a ref as well as state (the heading still re-renders on insert). */
@@ -491,6 +496,101 @@ function ProfileSetup() {
     });
   }
 
+  /* Delete both halves of the account, following the deletion rules:
+
+       drafts, scheduled letters, time capsules   -> deleted
+       other sent letters                         -> kept, sender_id -> null
+       letters received from others               -> kept, recipient_id -> null
+       signatures of the deleted rows             -> deleted by token
+
+     Only the deletable rows are removed explicitly; the profile row then lets
+     the FKs detach the rest, so posted mail stays readable on the other side.
+     Signatures of kept letters stay in Cloudinary, because those letters still
+     show them. Clerk's user goes last, while the JWT is still valid. */
+  async function deleteAccount() {
+    if (deletePending) return;
+
+    setDeletePending(true);
+    setDeleteError("");
+
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+
+    try {
+      let signatureTokens = [];
+
+      if (supabase && userId) {
+        /* Drafts, still-scheduled mail and every time capsule (scheduled or
+           already delivered) share the server-side delete policy. */
+        const deletable =
+          "status.in.(DRAFT,SCHEDULED),delivery_type.eq.TIME_CAPSULED";
+
+        const { data: signatureRows } = await supabase
+          .from("letters")
+          .select("signature_delete_token")
+          .eq("sender_id", userId)
+          .or(deletable)
+          .not("signature_delete_token", "is", null);
+
+        signatureTokens = [
+          ...new Set(
+            (signatureRows ?? [])
+              .map((row) => row.signature_delete_token)
+              .filter((token) => typeof token === "string" && token),
+          ),
+        ];
+
+        const { error: lettersError } = await supabase
+          .from("letters")
+          .delete()
+          .eq("sender_id", userId)
+          .or(deletable);
+
+        if (lettersError) throw lettersError;
+
+        /* A silently blocked delete (missing policy/grant) would leave the
+           profile row behind after the Clerk user is gone. Read the row first
+           so "no row" (never finished setup) stays a success. */
+        const { data: profileRow } = await supabase
+          .from("users")
+          .select("id")
+          .eq("id", userId)
+          .maybeSingle();
+
+        const { data: deletedProfiles, error: profileError } = await supabase
+          .from("users")
+          .delete()
+          .eq("id", userId)
+          .select("id");
+
+        if (profileError) throw profileError;
+
+        if (profileRow && !deletedProfiles?.length) {
+          throw new Error(
+            "Your profile could not be removed. Please try again or contact support.",
+          );
+        }
+      }
+
+      /* Best effort, and after the account rows are gone: a Cloudinary
+         failure must not leave the account half-deleted. */
+      await Promise.allSettled(
+        signatureTokens.map((token) => deleteSignatureByToken(token)),
+      );
+
+      await user.delete();
+      clearReturnTo();
+      navigate("/home", { replace: true });
+    } catch (caught) {
+      setDeleteError(
+        clerkErrorMessage(caught, "Could not delete your account."),
+      );
+      setDeletePending(false);
+    }
+  }
+
   let autosaveLabel = "";
 
   if (autosave.state === "saving") {
@@ -504,10 +604,17 @@ function ProfileSetup() {
 
   return (
     <main className="profile-setup">
-      <AuthCloseButton onClose={requestClose} />
-
       <div className="profile-setup__stack">
         <section className="profile-setup__card">
+          <span className="profile-setup__band" aria-hidden="true" />
+
+          <AuthCloseButton
+            onClose={requestClose}
+            className="profile-setup__close"
+          />
+
+          <h1 className="profile-setup__pill">your postal account</h1>
+
           {status === "loading" && (
             <p className="profile-setup__message">...</p>
           )}
@@ -530,110 +637,147 @@ function ProfileSetup() {
               className="profile-setup__form"
               onSubmit={saveProfile}
             >
-              <div className="profile-setup__details">
-                <div className="profile-setup__intro">
-                  <h1>
-                    {!profileExists
-                      ? "set up your profile"
-                      : mapPoint
-                        ? "your profile"
-                        : "finish your profile"}
-                  </h1>
-                  <p className="profile-setup__username">
-                    @{username ?? "no username"}
-                  </p>
-                </div>
+              <label className="profile-setup__field-group">
+                <span className="profile-setup__field">
+                  <span className="profile-setup__field-label">
+                    DISPLAY NAME:
+                  </span>
+                  <input
+                    type="text"
+                    className="profile-setup__field-input"
+                    value={displayName}
+                    onChange={(event) => setDisplayName(event.target.value)}
+                  />
+                </span>
+                <span className="profile-setup__hint">
+                  name on your post box
+                </span>
+              </label>
 
-                <div className="profile-setup__fields">
-                  <label>
-                    display name
-                    <input
-                      type="text"
-                      value={displayName}
-                      onChange={(event) => setDisplayName(event.target.value)}
-                    />
-                  </label>
-
-                  <label>
-                    bio
-                    <textarea
-                      rows={4}
-                      maxLength={BIO_MAX_LENGTH}
-                      value={bio}
-                      onChange={(event) =>
-                        setBio(
-                          sanitizeBio(event.target.value).slice(
-                            0,
-                            BIO_MAX_LENGTH,
-                          ),
-                        )
-                      }
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") event.preventDefault();
-                      }}
-                    />
-                    <span className="profile-setup__bio-count">
-                      {bio.length}/{BIO_MAX_LENGTH}
-                    </span>
-                  </label>
-                </div>
-
-                <div className="profile-setup__actions">
-                  {saveError && (
-                    <p className="profile-setup__error" role="alert">
-                      {saveError}
-                    </p>
-                  )}
-
-                  <p
-                    className={
-                      autosave.state === "error"
-                        ? "profile-setup__status profile-setup__status--error"
-                        : "profile-setup__status"
+              <label className="profile-setup__field-group">
+                <span className="profile-setup__field">
+                  <span className="profile-setup__field-label">
+                    NOTE ABOUT YOU:
+                  </span>
+                  <input
+                    type="text"
+                    className="profile-setup__field-input"
+                    maxLength={BIO_MAX_LENGTH}
+                    value={bio}
+                    onChange={(event) =>
+                      setBio(
+                        sanitizeBio(event.target.value).slice(
+                          0,
+                          BIO_MAX_LENGTH,
+                        ),
+                      )
                     }
-                    role="status"
-                    aria-live="polite"
-                  >
-                    {autosave.state === "error" ? autosave.error : autosaveLabel}
-                  </p>
+                  />
+                </span>
+              </label>
+
+              <div className="profile-setup__location">
+                <span className="profile-setup__field-label">
+                  YOUR LOCATION<span aria-hidden="true">*</span>:
+                </span>
+
+                <div className="profile-setup__map-frame">
+                  <PostalMap
+                    pins={mapPoint ? [mapPoint] : []}
+                    maxPins={1}
+                    occupants={occupants}
+                    selfLabel={username ?? ""}
+                    occupantLabels={false}
+                    onChange={handleMapChange}
+                  />
                 </div>
+                <p className="profile-setup__map-hint">click to select...</p>
               </div>
 
-              <div className="profile-setup__map">
-                <span className="profile-setup__map-label">
-                  your location <span aria-hidden="true">*</span>
-                </span>
-                <PostalMap
-                  pins={mapPoint ? [mapPoint] : []}
-                  maxPins={1}
-                  occupants={occupants}
-                  selfLabel={username ?? ""}
-                  occupantLabels={false}
-                  onChange={handleMapChange}
-                />
-                <p className="profile-setup__map-hint">
-                  tap a spot to select
+              <div className="profile-setup__actions">
+                {saveError && (
+                  <p className="profile-setup__error" role="alert">
+                    {saveError}
+                  </p>
+                )}
+
+                <p
+                  className={
+                    autosave.state === "error"
+                      ? "profile-setup__status profile-setup__status--error"
+                      : "profile-setup__status"
+                  }
+                  role="status"
+                  aria-live="polite"
+                >
+                  {autosave.state === "error" ? autosave.error : autosaveLabel}
                 </p>
               </div>
             </form>
           )}
+
+          <span className="profile-setup__tear" aria-hidden="true" />
         </section>
 
-        {/* Outside the card, below its right edge; `form` keeps it the form's
-            submit button. */}
+        {/* Outside the card: account deletion on the left, the form's submit
+            button on the right. */}
         {status === "ready" && (
-          <button
-            type="submit"
-            form="profile-form"
-            className="profile-setup__save"
-            disabled={saving}
-          >
-            {saving
-              ? "saving..."
-              : profileExists
-                ? "save"
-                : "finish setup"}
-          </button>
+          <div className="profile-setup__actions-row">
+            <div className="profile-setup__danger">
+              {deleteError && (
+                <p className="profile-setup__error" role="alert">
+                  {deleteError}
+                </p>
+              )}
+
+              {confirmDelete ? (
+                <p className="profile-setup__delete-prompt">
+                  delete your account?{" "}
+                  <button
+                    type="button"
+                    className="profile-setup__delete"
+                    onClick={deleteAccount}
+                    disabled={deletePending}
+                  >
+                    {deletePending ? "deleting…" : "yes"}
+                  </button>
+                  {" / "}
+                  <button
+                    type="button"
+                    className="profile-setup__delete-cancel"
+                    onClick={() => {
+                      setDeleteError("");
+                      setConfirmDelete(false);
+                    }}
+                    disabled={deletePending}
+                  >
+                    no
+                  </button>
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  className="profile-setup__delete"
+                  onClick={() => {
+                    setDeleteError("");
+                    setConfirmDelete(true);
+                  }}
+                >
+                  delete account
+                </button>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              form="profile-form"
+              className="profile-setup__save"
+              disabled={saving}
+            >
+              {saving ? "saving..." : profileExists ? "save" : "create"}{" "}
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
         )}
       </div>
     </main>

@@ -15,8 +15,8 @@
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  /* Horizontal padding leaves room for the back/next buttons, which sit
-     outside the paper's corners. */
+  /* Horizontal padding leaves room for the next button, which sits outside
+     the paper's bottom-right corner. */
   padding: clamp(24px, 5vh, 48px) clamp(56px, 8vw, 80px);
   background: #fff;
 }
@@ -218,15 +218,18 @@
   height: auto;
 }
 
-/* Back and next sit just outside opposite corners of the paper. */
-.compose__back,
+/* The next button sits just outside the paper's bottom-right corner. */
 .compose__next {
   position: absolute;
+  right: -40px;
+  bottom: 0;
+
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
   padding: 0;
+
   border: 1px solid #000;
   border-radius: 2px;
   background: #fff;
@@ -237,22 +240,10 @@
   cursor: pointer;
 }
 
-.compose__back {
-  top: 0;
-  left: -40px;
-}
-
-.compose__next {
-  right: -40px;
-  bottom: 0;
-}
-
-.compose__back:hover,
 .compose__next:hover {
   background: #f3f3f3;
 }
 
-.compose__back:focus-visible,
 .compose__next:focus-visible {
   outline: 2px solid #000;
   outline-offset: 2px;

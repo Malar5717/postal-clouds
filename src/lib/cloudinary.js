@@ -19,6 +19,10 @@ export async function uploadSignature(dataUrl) {
   const formData = new FormData();
   formData.append("file", dataUrl);
   formData.append("upload_preset", UPLOAD_PRESET);
+  /* Unsigned uploads cannot be destroyed with an API secret, but Cloudinary
+     returns a one-shot delete token when this parameter is sent. It is stored
+     next to the URL so account deletion can remove the file. */
+  formData.append("return_delete_token", "true");
 
   const response = await fetch(
     `https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUD_NAME)}/image/upload`,
@@ -37,7 +41,33 @@ export async function uploadSignature(dataUrl) {
     throw new Error("cloudinary did not return a signature URL");
   }
 
-  return url;
+  return {
+    url,
+    deleteToken:
+      typeof body?.delete_token === "string" ? body.delete_token : null,
+  };
+}
+
+/* Removes one uploaded signature using the delete token returned by the
+   unsigned upload. Best effort: a missing token, a disabled preset option or a
+   network failure must never block account deletion. */
+export async function deleteSignatureByToken(token) {
+  if (!CLOUD_NAME || typeof token !== "string" || !token) return false;
+
+  try {
+    const response = await fetch(
+      `https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUD_NAME)}/delete_by_token`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token }).toString(),
+      },
+    );
+
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 /* SignaturePad's canvas API needs a data URL. Fetch the stored image instead

@@ -1,0 +1,104 @@
+/* Read mode reuses the composer's letter geometry: the title is the same
+   underlined header above the paper, and the paper is the same white 3:4 card
+   with the same padding, border, radius, serif type and signature placement. */
+
+.read-letter {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: clamp(16px, 2.5vh, 24px) clamp(48px, 6vw, 64px);
+  background: #fff;
+}
+
+/* Same width rule as .compose__frame, but with less reserved chrome so the
+   paper fills much more of the viewport. */
+.read-letter__shell {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 820px, calc((100dvh - 100px) * 0.75));
+}
+
+/* Title and date share one line, baseline-aligned. */
+.read-letter__heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 8px;
+}
+
+.read-letter__meta {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #6b6255;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Title block mirrors .compose__heading / .compose__title-static. */
+.read-letter__title {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 0 5px;
+  border-bottom: 1px solid #000;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 16px;
+  font-weight: normal;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+/* The same card as .compose__paper. */
+.read-letter__paper {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  padding: clamp(18px, 4%, 36px);
+  border: 1px solid #000;
+  border-radius: 4px;
+  background: #fff;
+  color: #000;
+  font-family: "Times New Roman", Times, serif;
+  overflow: hidden;
+}
+
+/* Same type metrics as .compose__letter. 18px is DEFAULT_FONT_SIZE, used when
+   an older row has no stored font_size. */
+.read-letter__body {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  overflow-y: auto;
+}
+
+/* .compose__paper-foot reserves the bottom-right corner for the signature. */
+.read-letter__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: clamp(18px, 3%, 24px);
+}
+
+/* Same slot as .compose__signature (a 5:2 pad), so the saved PNG matches. */
+.read-letter__signature {
+  display: block;
+  width: clamp(110px, 32%, 190px);
+  height: auto;
+  object-fit: contain;
+}
+
+.read-letter__message {
+  margin: 24px 0;
+  font-size: 15px;
+}

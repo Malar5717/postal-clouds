@@ -100,6 +100,27 @@
   white-space: nowrap;
 }
 
+.house-desk__message {
+  margin: 0;
+  padding: 2px 4px;
+  color: #000;
+}
+
+.house-desk__message p {
+  margin: 0 0 4px;
+}
+
+.house-desk__retry {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #000;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .house-desk__inbox {
   scrollbar-width: thin;
   scrollbar-color: #ddd transparent;

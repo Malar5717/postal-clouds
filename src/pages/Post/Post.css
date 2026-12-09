@@ -14,10 +14,13 @@
 }
 
 /* Recipient search floats in the page's top-left corner so it does not break
-   the envelope's centring between the top edge and the option rows. */
+   the envelope's centring between the top edge and the option rows. Its left
+   edge matches the page padding, which is where the stamp/delivery rows
+   start. It sits below the fixed home button (32px tall at top: 16px) so the
+   two never overlap. */
 .post__recipient-search {
   position: absolute;
-  top: clamp(12px, 2.5vh, 24px);
+  top: 60px;
   left: clamp(20px, 5vw, 64px);
   z-index: 4;
   width: min(300px, calc(100vw - 40px));
@@ -204,14 +207,260 @@
 }
 
 /* Wax seal stamped over the middle of the envelope after SET. The PNG is the
-   seal; the date is overlaid on it. */
+   seal; the date is overlaid on it. The resting tilt is the "pressed by hand"
+   look; the drop animation starts from high above and copies it. */
 .post__seal {
   position: absolute;
   top: 62%;
   left: 50%;
   width: clamp(74px, 18%, 106px);
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) rotate(-4deg);
+  transform-origin: 50% 50%;
   pointer-events: none;
+}
+
+/* Only a SET click adds this class. Mounting the seal for any other reason
+   (e.g. switching back to TIME CAPSULED) leaves it static. The 900ms run
+   matches SEAL_DROP_MS and its impact frame (≈48%) matches SEAL_LAND_MS. */
+.post__seal--drop {
+  animation: post-seal-stamp 900ms cubic-bezier(0.24, 0.9, 0.32, 1.18) both;
+}
+
+@keyframes post-seal-stamp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -360%) rotate(-26deg) scale(1.7);
+  }
+
+  8% {
+    opacity: 1;
+  }
+
+  32% {
+    transform: translate(-50%, -165%) rotate(-15deg) scale(1.28);
+  }
+
+  /* Impact: hard squash on the paper. */
+  48% {
+    transform: translate(-50%, -50%) rotate(-4deg) scale(0.8);
+  }
+
+  /* Springy rebound, then a gentle settle. */
+  56% {
+    transform: translate(-50%, -57%) rotate(-2deg) scale(1.16);
+  }
+
+  64% {
+    transform: translate(-50%, -47%) rotate(-5.5deg) scale(0.95);
+  }
+
+  74% {
+    transform: translate(-50%, -51%) rotate(-3.4deg) scale(1.06);
+  }
+
+  84% {
+    transform: translate(-50%, -49.5%) rotate(-4.3deg) scale(0.985);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-4deg) scale(1);
+  }
+}
+
+/* Expanding shockwave ring released by the impact. */
+.post__seal-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 2px solid rgba(181, 71, 107, 0.9);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.post__seal--drop .post__seal-ring {
+  animation: post-seal-ring 720ms cubic-bezier(0.15, 0.7, 0.25, 1) both;
+  animation-delay: 430ms;
+}
+
+@keyframes post-seal-ring {
+  0% {
+    opacity: 0.95;
+    border-width: 7px;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+
+  70% {
+    opacity: 0.35;
+  }
+
+  100% {
+    opacity: 0;
+    border-width: 1px;
+    transform: translate(-50%, -50%) scale(3.6);
+  }
+}
+
+/* Wax sparks flung outward from the landing point. */
+.post__seal-sparks {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.post__seal-spark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    #fff4c9 0%,
+    #e8a52b 55%,
+    rgba(181, 71, 107, 0) 72%
+  );
+  opacity: 0;
+}
+
+.post__seal--drop .post__seal-spark {
+  animation: post-seal-spark 700ms cubic-bezier(0.16, 0.7, 0.3, 1) both;
+  animation-delay: 430ms;
+}
+
+@keyframes post-seal-spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.2);
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 0), var(--ty, 0)) scale(0.08);
+  }
+}
+
+/* Warm flare on the wax as it hits. */
+.post__seal--drop .post__seal-image {
+  animation: post-seal-glow 900ms ease-out both;
+}
+
+@keyframes post-seal-glow {
+  0%,
+  42% {
+    filter: none;
+  }
+
+  50% {
+    filter: brightness(1.45) drop-shadow(0 0 14px rgba(255, 214, 130, 0.95));
+  }
+
+  62% {
+    filter: brightness(1.12) drop-shadow(0 0 7px rgba(255, 214, 130, 0.6));
+  }
+
+  100% {
+    filter: none;
+  }
+}
+
+/* Full-page shudder timed to the seal's impact frame. */
+.post--shake {
+  animation: post-stamp-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes post-stamp-shake {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+
+  10% {
+    transform: translate(-5px, 3px) rotate(-0.28deg);
+  }
+
+  22% {
+    transform: translate(5px, -3px) rotate(0.28deg);
+  }
+
+  34% {
+    transform: translate(-4px, 2px) rotate(-0.2deg);
+  }
+
+  46% {
+    transform: translate(3.5px, -2px) rotate(0.18deg);
+  }
+
+  58% {
+    transform: translate(-2.5px, 1.5px) rotate(-0.12deg);
+  }
+
+  70% {
+    transform: translate(2px, -1px) rotate(0.08deg);
+  }
+
+  82% {
+    transform: translate(-1px, 0.5px) rotate(-0.04deg);
+  }
+
+  91% {
+    transform: translate(0.6px, 0);
+  }
+}
+
+/* Warm flash across the whole screen on impact. */
+.post--shake::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 42%,
+    rgba(255, 237, 200, 0.55) 0%,
+    rgba(255, 224, 169, 0.28) 32%,
+    rgba(255, 224, 169, 0) 62%
+  );
+  animation: post-seal-flash 420ms ease-out both;
+}
+
+@keyframes post-seal-flash {
+  0% {
+    opacity: 0;
+  }
+
+  16% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: the seal still commits, just without the drop, sparks,
+   flare, or shudder. */
+@media (prefers-reduced-motion: reduce) {
+  .post__seal--drop,
+  .post__seal--drop .post__seal-ring,
+  .post__seal--drop .post__seal-spark,
+  .post__seal--drop .post__seal-image,
+  .post--shake,
+  .post--shake::after {
+    animation: none;
+  }
 }
 
 .post__seal-image {
@@ -257,7 +506,7 @@
   padding: 0 clamp(12px, 2vw, 20px);
   border: 1px solid #000;
   border-radius: 14px;
-  background: #fffdf7;
+  background: #fff;
 }
 
 /* The stamp row is a little taller and narrower than the delivery row. */
@@ -305,9 +554,12 @@
 
 .post__delivery-option--selected,
 .post__delivery-option--selected:hover {
-  border-color: #000;
-  background: #f3f3f3;
+  border-color: #b5476b;
+  background: #f7d2df;
   color: #000;
+  /* Doubles the hairline border in dark pink so the chosen option reads as the
+     strongest outline in the row. */
+  box-shadow: inset 0 0 0 1px #b5476b;
 }
 
 .post__delivery-option:focus-visible {
@@ -391,7 +643,7 @@
   padding: clamp(8px, 1.4vh, 14px) clamp(10px, 2vw, 18px);
   border: 1px solid #a89a85;
   border-radius: 14px;
-  background: #fffdf7;
+  background: #ffffff;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
   overflow: hidden;
 }
@@ -505,6 +757,26 @@
   pointer-events: none;
 }
 
+/* The post button and its inline error share the right-hand column. The column
+   is capped at 260px, so it must be explicitly end-aligned; a stretched item
+   with a max-width otherwise falls back to the start of its grid track and the
+   button's right margin drifts away from the page edge. */
+.post__submit-column {
+  display: grid;
+  justify-self: end;
+  justify-items: end;
+  gap: 8px;
+  max-width: 260px;
+}
+
+.post__post-error {
+  margin: 0;
+  color: #b3261e;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: right;
+}
+
 .post__submit {
   justify-self: end;
   padding: 11px 22px;
@@ -522,6 +794,11 @@
 
 .post__submit:hover {
   background: #222;
+}
+
+.post__submit:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .post__submit:focus-visible {

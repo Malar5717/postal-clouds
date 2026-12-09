@@ -21,7 +21,7 @@
 
   border: 1px solid rgba(0, 0, 0, 0.6);
   border-radius: 8px;
-  background: #fffdf7;
+  background: #ffffff;
   color: #3a2f20;
 
   font-family: inherit;
@@ -52,7 +52,7 @@
 
 .signed-in-tools__profile:hover {
   background: #b51b1b;
-  color: #fffdf7;
+  color: #ffffff;
 }
 
 .signed-in-tools__profile:focus-visible {
@@ -70,7 +70,7 @@
 
   border: 1px solid rgba(0, 0, 0, 0.6);
   border-radius: 8px;
-  background: #fffdf7;
+  background: #ffffff;
   cursor: pointer;
 }
 

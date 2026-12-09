@@ -13,7 +13,7 @@
 
   border: 1px solid rgba(0, 0, 0, 0.6);
   border-radius: 8px;
-  background: #fffdf7;
+  background: #ffffff;
   color: #3a2f20;
 
   font-family: inherit;
@@ -24,7 +24,7 @@
 
 .auth-close:hover {
   background: #b51b1b;
-  color: #fffdf7;
+  color: #ffffff;
 }
 
 .auth-close:focus-visible {

@@ -7,6 +7,7 @@ import Preloader from "./pages/Preloader/Preloader";
 import Auth from "./pages/Auth/Auth";
 import SignUp from "./pages/Auth/SignUp/SignUp";
 import SignIn from "./pages/Auth/SignIn/SignIn";
+import SsoCallback from "./pages/Auth/SsoCallback";
 import Welcome from "./pages/Auth/Welcome";
 import Home from "./pages/Home/Home";
 import ProfileSetup from "./pages/ProfileSetup/ProfileSetup";
@@ -30,6 +31,7 @@ function App() {
         <Route path="/auth" element={<Auth />} />
         <Route path="/auth/sign-up/*" element={<SignUp />} />
         <Route path="/auth/sign-in/*" element={<SignIn />} />
+        <Route path="/auth/sso-callback" element={<SsoCallback />} />
 
         <Route path="/home" element={<Home />} />
 

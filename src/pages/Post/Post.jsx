@@ -1,18 +1,61 @@
 import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 
 import { useSupabase } from "../../lib/SupabaseProvider";
 import { PROFILE_READY_EVENT } from "../../lib/profileState";
-import LeaveChoice from "../ComposeLetter/LeaveChoice";
 import useLeaveGuard from "../ComposeLetter/useLeaveGuard";
+import LeaveConfirm from "./LeaveConfirm";
+import HomeButton from "../../components/HomeButton/HomeButton";
 import TimeCapsuleDate from "./TimeCapsuleDate";
+import {
+  clearPostDetails,
+  defaultCapsuleDate,
+  readPostDetails,
+  writePostDetails,
+} from "./postDraftDetails";
 import "./Post.css";
 
 /* Placeholder slots for the stamp row. Stamps are decorative for now;
    delivery selection is local only until the posting flow is wired. */
 const STAMP_SLOTS = ["stamp-1", "stamp-2", "stamp-3", "stamp-4", "stamp-5"];
 const DELIVERY_OPTIONS = ["REGULAR", "EXPRESS", "TIME CAPSULED"];
+
+/* The database enum uses underscores, while the buttons keep readable labels. */
+const DELIVERY_ENUM = {
+  REGULAR: "REGULAR",
+  EXPRESS: "EXPRESS",
+  "TIME CAPSULED": "TIME_CAPSULED",
+};
+
+/* How long a posted letter spends in transit before pg_cron delivers it. */
+const DELIVERY_WINDOW_MS = {
+  REGULAR: 2 * 24 * 60 * 60 * 1000,
+  EXPRESS: 2 * 60 * 60 * 1000,
+};
+
+/* Seal stamping timings. After SET there is a short pause, then the wax drops
+   for SEAL_DROP_MS and the page shudders when it lands. The land delay matches
+   the impact frame of the CSS keyframes, so keep them in sync. The extra ring
+   and spark burst are given time to finish before the drop class is removed. */
+const SEAL_PAUSE_MS = 350;
+const SEAL_DROP_MS = 900;
+const SEAL_LAND_MS = 430;
+const SEAL_SHAKE_MS = 420;
+
+/* Eight sparks thrown outward when the wax lands, as unit offsets scaled by
+   SPARK_DISTANCE. Kept in JS so the CSS only needs --tx/--ty. */
+const SEAL_SPARKS = [
+  [0, -1],
+  [0.71, -0.71],
+  [1, 0],
+  [0.71, 0.71],
+  [0, 1],
+  [-0.71, 0.71],
+  [-1, 0],
+  [-0.71, -0.71],
+];
+const SPARK_DISTANCE = 62;
 
 const CAPSULE_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
@@ -24,6 +67,13 @@ function formatCapsuleDate({ day, month, year }) {
   return CAPSULE_DATE_FORMAT.format(new Date(year, month, day));
 }
 
+/* The wheel picks a local calendar day; the capsule unlocks at the start of
+   that day. Converting through Date keeps the stored timestamptz consistent
+   with the date the seal displays. */
+function capsuleTimestamp({ day, month, year }) {
+  return new Date(year, month, day, 0, 0, 0, 0);
+}
+
 /* Post preparation for a saved draft. A confirmed Browser Back leaves the
    letter in the drafts shelf, so the same useLeaveGuard sentinel that protects
    unsaved compose edits also protects the draft here. */
@@ -31,10 +81,12 @@ function Post() {
   const { draftId = null } = useParams();
   const { userId } = useAuth();
   const supabase = useSupabase();
-  const { leaveRequest, cancelLeave, finishLeave } = useLeaveGuard({
-    active: Boolean(draftId),
-    exitTarget: "/post-office/drafts",
-  });
+  const navigate = useNavigate();
+  const { leaveRequest, setLeaveRequest, cancelLeave, finishLeave } =
+    useLeaveGuard({
+      active: Boolean(draftId),
+      exitTarget: "/post-office/drafts",
+    });
 
   const [users, setUsers] = useState([]);
   const [usersStatus, setUsersStatus] = useState("loading");
@@ -45,28 +97,35 @@ function Post() {
   const [savingRecipient, setSavingRecipient] = useState(false);
   const [recipientError, setRecipientError] = useState("");
   const [draftMissing, setDraftMissing] = useState(false);
-  const [deliveryType, setDeliveryType] = useState(null);
+  /* Delivery choice and capsule date have no safe column on the draft row, so
+     they are restored from this tab's session storage. Read once, before the
+     state initialisers below, keyed by draft id. */
+  const [storedDetails] = useState(() => readPostDetails(draftId));
+  const [deliveryType, setDeliveryType] = useState(
+    storedDetails?.deliveryType ?? null,
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const [postError, setPostError] = useState("");
   const [usersReloadKey, setUsersReloadKey] = useState(0);
   /* A time capsule defaults to the same date next year, so the wheel always
-     starts on a sensible, future day. */
-  const [capsuleDate, setCapsuleDate] = useState(() => {
-    const now = new Date();
-    const initial = new Date(
-      now.getFullYear() + 1,
-      now.getMonth(),
-      now.getDate(),
-    );
-
-    return {
-      day: initial.getDate(),
-      month: initial.getMonth(),
-      year: initial.getFullYear(),
-    };
-  });
+     starts on a sensible, future day. A saved draft restores its own proposal. */
+  const [capsuleDate, setCapsuleDate] = useState(
+    storedDetails?.capsuleDate ?? defaultCapsuleDate,
+  );
   /* Only a SET click freezes the date onto the seal. Changing the wheels
      afterwards leaves the stamp alone until SET is pressed again. */
-  const [sealDate, setSealDate] = useState(null);
+  const [sealDate, setSealDate] = useState(storedDetails?.sealDate ?? null);
+  /* Re-keying the seal remounts it so the drop animation can replay. The
+     `sealDropping` flag keeps ordinary mounts (e.g. switching delivery back to
+     TIME CAPSULED) static. */
+  const [sealStampKey, setSealStampKey] = useState(0);
+  const [sealDropping, setSealDropping] = useState(false);
+  const [shaking, setShaking] = useState(false);
+  const sealDropTimerRef = useRef(null);
+  const sealDropEndRef = useRef(null);
+  const shakeStartRef = useRef(null);
+  const shakeEndRef = useRef(null);
   const searchRef = useRef(null);
   /* Set as soon as someone picks a recipient. The mount-time read of the
      saved recipient must never overwrite a newer choice that arrived while
@@ -129,6 +188,24 @@ function Post() {
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, []);
 
+  /* A pending stamp must not fire state updates after the page is gone. */
+  useEffect(
+    () => () => {
+      clearTimeout(sealDropTimerRef.current);
+      clearTimeout(sealDropEndRef.current);
+      clearTimeout(shakeStartRef.current);
+      clearTimeout(shakeEndRef.current);
+    },
+    [],
+  );
+
+  /* Mirror the local-only choices into session storage, so leaving /post and
+     coming back (or reloading this tab) restores the delivery plan. The
+     recipient is already persisted on the draft row itself. */
+  useEffect(() => {
+    writePostDetails(draftId, { deliveryType, capsuleDate, sealDate });
+  }, [draftId, deliveryType, capsuleDate, sealDate]);
+
   /* Reopening a draft should show the recipient saved on the row. This is a
      read of the current DRAFT only; it never writes or changes status. */
   useEffect(() => {
@@ -173,9 +250,10 @@ function Post() {
       setSelectedRecipientId(savedRecipientId);
 
       /* Reopening a letter addressed to yourself must also land on the only
-         delivery choice that is valid for it. */
+         delivery choice that is valid for it. A restored choice wins over the
+         inference, so the user's own pick is never overwritten. */
       if (savedRecipientId && savedRecipientId === userId) {
-        setDeliveryType("TIME CAPSULED");
+        setDeliveryType((current) => current ?? "TIME CAPSULED");
       }
     }
 
@@ -243,16 +321,141 @@ function Post() {
   function chooseDelivery(option) {
     setDeliveryType(option);
     setPickerOpen(option === "TIME CAPSULED");
+    setPostError("");
   }
 
   function openCapsulePicker() {
     setDeliveryType("TIME CAPSULED");
     setPickerOpen(true);
+    setPostError("");
   }
 
   function confirmCapsuleDate() {
-    setSealDate(capsuleDate);
+    const nextDate = capsuleDate;
+
     setPickerOpen(false);
+    setPostError("");
+    setShaking(false);
+    setSealDropping(false);
+
+    clearTimeout(sealDropTimerRef.current);
+    clearTimeout(sealDropEndRef.current);
+    clearTimeout(shakeStartRef.current);
+    clearTimeout(shakeEndRef.current);
+
+    /* Pause first, then let the wax fall and rattle the page on impact. The
+       date only lands on the seal when the animation starts, so the pause
+       reads as the stamp being lifted into place. */
+    sealDropTimerRef.current = setTimeout(() => {
+      setSealDate(nextDate);
+      setSealStampKey((key) => key + 1);
+      setSealDropping(true);
+
+      sealDropEndRef.current = setTimeout(
+        () => setSealDropping(false),
+        SEAL_DROP_MS,
+      );
+
+      shakeStartRef.current = setTimeout(() => {
+        setShaking(true);
+        shakeEndRef.current = setTimeout(
+          () => setShaking(false),
+          SEAL_SHAKE_MS,
+        );
+      }, SEAL_LAND_MS);
+    }, SEAL_PAUSE_MS);
+  }
+
+  /* Turns the draft into a posted letter. REGULAR and EXPRESS go straight to
+     IN_TRANSIT with a deliver_at; TIME CAPSULED waits in SCHEDULED until
+     scheduled_for. The pg_cron job is the only thing that writes DELIVERED.
+     RLS lets the sender make only this DRAFT -> SCHEDULED/IN_TRANSIT move. */
+  async function postLetter() {
+    if (posting) return;
+
+    if (!draftId) {
+      setPostError("open a saved draft to post it");
+      return;
+    }
+
+    if (draftMissing) {
+      setPostError("this letter is no longer an editable draft");
+      return;
+    }
+
+    if (!selectedRecipientId) {
+      setPostError("choose a recipient first");
+      return;
+    }
+
+    if (!deliveryType) {
+      setPostError("choose a delivery option");
+      return;
+    }
+
+    if (!userId || !supabase) {
+      setPostError("could not post the letter");
+      return;
+    }
+
+    const now = new Date();
+    const update = {
+      delivery_type: DELIVERY_ENUM[deliveryType],
+      sent_at: now.toISOString(),
+      status: deliveryType === "TIME CAPSULED" ? "SCHEDULED" : "IN_TRANSIT",
+    };
+
+    if (deliveryType === "TIME CAPSULED") {
+      if (!sealDate) {
+        setPostError("set a capsule date");
+        return;
+      }
+
+      const unlockAt = capsuleTimestamp(sealDate);
+
+      if (unlockAt.getTime() <= now.getTime()) {
+        setPostError("choose a future capsule date");
+        return;
+      }
+
+      update.scheduled_for = unlockAt.toISOString();
+    } else {
+      update.deliver_at = new Date(
+        now.getTime() + DELIVERY_WINDOW_MS[deliveryType],
+      ).toISOString();
+    }
+
+    setPosting(true);
+    setPostError("");
+
+    try {
+      const { data, error } = await supabase
+        .from("letters")
+        .update(update)
+        .eq("id", draftId)
+        .eq("sender_id", userId)
+        .eq("status", "DRAFT")
+        .select("id")
+        .maybeSingle();
+
+      if (error) {
+        setPostError(error.message);
+        return;
+      }
+
+      if (!data) {
+        setDraftMissing(true);
+        setPostError("this letter is no longer an editable draft");
+        return;
+      }
+
+      clearPostDetails(draftId);
+      navigate("/post-office");
+    } catch (error) {
+      setPostError(error?.message || "could not post the letter");
+    } finally {
+      setPosting(false);
+    }
   }
 
   /* Only recipient_id is written. The row keeps status = 'DRAFT' and the
@@ -283,6 +486,7 @@ function Post() {
     recipientChosenRef.current = true;
     setSavingRecipient(true);
     setRecipientError("");
+    setPostError("");
     setSelectedRecipientId(user.id);
 
     /* Addressing yourself is the only case that auto-selects TIME CAPSULED.
@@ -344,8 +548,21 @@ function Post() {
     }
   }
 
+  /* SignedInLayout skips this page's home shortcut, so this route's own button
+     sends the user through the same leave prompt that guards Browser Back. */
+  function requestLeave() {
+    if (!draftId) {
+      navigate("/home");
+      return;
+    }
+
+    setLeaveRequest({ kind: "route", to: "/home" });
+  }
+
   return (
-    <main className="post">
+    <main className={`post${shaking ? " post--shake" : ""}`}>
+      <HomeButton onClick={requestLeave} />
+
       <div className="post__recipient-search" ref={searchRef}>
         <input
           type="search"
@@ -446,10 +663,28 @@ function Post() {
 
           {isTimeCapsule && sealDate && (
             <div
-              className="post__seal"
+              key={sealStampKey}
+              className={`post__seal${
+                sealDropping ? " post__seal--drop" : ""
+              }`}
               role="note"
               aria-label={`sealed until ${sealLabel}`}
             >
+              <span className="post__seal-ring" aria-hidden="true" />
+
+              <span className="post__seal-sparks" aria-hidden="true">
+                {SEAL_SPARKS.map(([dx, dy], index) => (
+                  <i
+                    key={index}
+                    className="post__seal-spark"
+                    style={{
+                      "--tx": `${Math.round(dx * SPARK_DISTANCE)}px`,
+                      "--ty": `${Math.round(dy * SPARK_DISTANCE)}px`,
+                    }}
+                  />
+                ))}
+              </span>
+
               <img
                 className="post__seal-image"
                 src="/assets/post_prep/wax.png"
@@ -556,19 +791,29 @@ function Post() {
             </div>
           </div>
 
-          <button type="button" className="post__submit">
-            post
-          </button>
+          <div className="post__submit-column">
+            <button
+              type="button"
+              className="post__submit"
+              onClick={postLetter}
+              disabled={posting}
+            >
+              {posting ? "posting…" : "post"}
+            </button>
+
+            {postError && (
+              <p className="post__post-error" role="alert">
+                {postError}
+              </p>
+            )}
+          </div>
         </div>
       </div>
 
       {leaveRequest && (
-        <LeaveChoice
-          message="Don't send?"
-          discardLabel="Leave without sending?"
-          saveLabel="Draft it!!"
-          onDiscard={() => finishLeave(leaveRequest, "/home")}
-          onSave={() => finishLeave(leaveRequest)}
+        <LeaveConfirm
+          message="Are you sure you want to leave?"
+          onConfirm={() => finishLeave(leaveRequest)}
           onCancel={cancelLeave}
         />
       )}

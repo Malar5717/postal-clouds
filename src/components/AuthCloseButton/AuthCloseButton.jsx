@@ -6,7 +6,7 @@ import "./AuthCloseButton.css";
 /* Shared close control for the Clerk auth pages and profile setup. Closing
    abandons the pending return destination and opens Home. A page with unsaved
    work can pass `onClose` to intercept the click and confirm first. */
-function AuthCloseButton({ onClose = null }) {
+function AuthCloseButton({ onClose = null, className = "" }) {
   const navigate = useNavigate();
 
   function close() {
@@ -22,7 +22,7 @@ function AuthCloseButton({ onClose = null }) {
   return (
     <button
       type="button"
-      className="auth-close"
+      className={`auth-close ${className}`.trim()}
       aria-label="Close and go home"
       onClick={close}
     >

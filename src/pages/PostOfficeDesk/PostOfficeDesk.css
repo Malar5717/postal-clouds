@@ -8,6 +8,14 @@
 }
 
 /* write and drafts share one centered row over the desk. */
+/* Small inline marker for capsules still waiting for their unlock date. */
+.post-office-desk__tag {
+  margin-left: 6px;
+  color: #6b6255;
+  font-size: 0.8em;
+  font-style: italic;
+}
+
 .post-office-desk__actions {
   position: absolute;
   left: 50%;

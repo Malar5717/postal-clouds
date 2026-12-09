@@ -8,6 +8,7 @@ import {
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 
+import HomeButton from "../../components/HomeButton/HomeButton";
 import SignaturePad from "../../components/SignaturePad/SignaturePad";
 import {
   imageUrlToDataUrl,
@@ -613,15 +614,28 @@ function ComposeLetter() {
   /* `[>]` saves the letter and opens post preparation for that same row.
      A brand-new letter may not have an id until this save resolves, so the
      insert redirect is suppressed and the post route is built from the row
-     the save returns. A saved draft being edited goes through the normal
-     leave confirmation first. */
+     the save returns. A saved draft being edited is saved first and continues
+     straight to post: `[>]` already means "save and continue", so a second
+     leave confirmation would ask the user to confirm the thing they just
+     asked for. */
   async function requestPost() {
     if (isSavedDraft && isEditing) {
-      setLeaveRequest({
-        kind: "route",
-        to: `/post-office/post/${draftId}`,
-        explicit: true,
-      });
+      if (savingDraft) return;
+
+      const saved = await commitEditedDraft(true);
+
+      if (!saved) return;
+
+      const targetId = latestValuesRef.current.draftId ?? draftId;
+
+      if (!targetId) {
+        flashToast("could not save draft");
+        return;
+      }
+
+      /* Replaces the guarded entry instead of leaving a dead compose entry
+         between the post page and the drafts shelf. */
+      finishLeave({ kind: "route", to: `/post-office/post/${targetId}` });
       return;
     }
 
@@ -772,14 +786,7 @@ function ComposeLetter() {
         </div>
 
         <div className="compose__paper">
-          <button
-            type="button"
-            className="compose__back"
-            onClick={() => requestLeave("/post-office")}
-            aria-label="Back"
-          >
-            &lt;
-          </button>
+          <HomeButton onClick={() => requestLeave("/home")} />
 
           <button
             type="button"
